@@ -7,9 +7,12 @@
 // 4. Paste your firebaseConfig object below and redeploy.
 window.EXPENSE_AUTH_CONFIG = {
   firebase: {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    appId: "",
+    apiKey: "AIzaSyCesn7zQJkfNq4jPzZtBBq3Pq2AWW313qE",
+    authDomain: "expense-tracker-pwa-91a3f.firebaseapp.com",
+    projectId: "expense-tracker-pwa-91a3f",
+    storageBucket: "expense-tracker-pwa-91a3f.firebasestorage.app",
+    messagingSenderId: "177062729705",
+    appId: "1:177062729705:web:161902e17162fb45451d78",
+    measurementId: "G-3YTV1WVCG1",
   },
 };
