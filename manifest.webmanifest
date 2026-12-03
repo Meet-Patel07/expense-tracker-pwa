@@ -8,6 +8,29 @@
   "orientation": "portrait",
   "background_color": "#0b1020",
   "theme_color": "#6366f1",
+  "shortcuts": [
+    {
+      "name": "Add Expense",
+      "short_name": "Expense",
+      "description": "Quickly log a new expense",
+      "url": "./index.html?action=add&type=exp",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Add Income",
+      "short_name": "Income",
+      "description": "Quickly log new income",
+      "url": "./index.html?action=add&type=inc",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "View Reports",
+      "short_name": "Reports",
+      "description": "Check spending insights & charts",
+      "url": "./index.html?tab=rep",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
   "icons": [
     {
       "src": "icons/expenses-favicon.png",

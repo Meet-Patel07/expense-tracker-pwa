@@ -21,12 +21,75 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <div id="appLoader" class="app-loader" role="status" aria-label="Loading Expense Tracker">
+      <div class="loader-card">
+        <div class="loader-logo">💰</div>
+        <div class="loader-title">Expense Tracker</div>
+        <div class="loader-sub">Daily Pulse · Wallets · Goals</div>
+        <div class="loader-bar"><span></span></div>
+      </div>
+    </div>
+
+    <section id="authGate" class="auth-gate" hidden>
+      <div class="auth-card card">
+        <div class="auth-brand">
+          <div class="loader-logo">💰</div>
+          <h2>Expense Tracker</h2>
+          <p class="sub">Apna daily kharch, wallets, goals aur udhar ek jagah track karo.</p>
+        </div>
+
+        <div class="seg" id="authMode">
+          <button type="button" data-mode="login" class="on">Log In</button>
+          <button type="button" data-mode="signup">Sign Up</button>
+        </div>
+
+        <form id="authForm">
+          <label id="authNameWrap" hidden>
+            Full Name
+            <input id="authName" type="text" autocomplete="name" placeholder="Meet Patel" />
+          </label>
+          <label>
+            Email
+            <input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com" />
+          </label>
+          <label>
+            Password
+            <input id="authPass" type="password" autocomplete="current-password" required minlength="6" placeholder="Min 6 characters" />
+          </label>
+          <p class="err" id="authErr"></p>
+          <button type="submit" id="authSubmit" class="pri wide">Log In</button>
+        </form>
+
+        <div class="auth-or"><span>OR</span></div>
+
+        <button type="button" id="googleAuthBtn" class="google-btn">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <button type="button" id="guestAuthBtn" class="ghost wide auth-guest-btn">
+          Continue offline as Guest →
+        </button>
+
+        <p class="auth-hint" id="authProviderHint"></p>
+      </div>
+    </section>
+
     <header>
       <div>
         <h1 id="ttl">Home</h1>
         <small id="dt"></small>
       </div>
       <div class="header-actions">
+        <button id="userChip" type="button" class="user-chip" hidden title="Account & Settings">
+          <span id="userChipAvatar" class="user-avatar"></span>
+          <span id="userChipName"></span>
+        </button>
         <button
           id="themeToggle"
           type="button"
@@ -49,19 +112,49 @@
       </div>
       <section id="t-home">
         <div class="card hero2">
-          <small>Balance this month</small>
+          <div class="hero-top">
+            <small>Balance this month</small>
+            <span id="hStreak" class="streak-pill" hidden></span>
+          </div>
           <div id="bal"></div>
           <div class="two">
             <span>▼ Income<b id="hI"></b></span
             ><span>▲ Spent<b id="hE"></b></span>
           </div>
+          <div class="daily-pulse" id="hPulse"></div>
           <div id="hBud"></div>
         </div>
+
+        <div class="quick-bar" id="hQuickWrap">
+          <div class="quick-head">
+            <b>⚡ Quick log</b>
+            <button id="hNoSpend" type="button" class="nospend-btn" hidden></button>
+          </div>
+          <div class="quick-chips" id="hQuick"></div>
+        </div>
+
+        <div class="insight-card" id="hInsight" hidden></div>
+
+        <div class="wallet-strip" id="hWallets"></div>
+
         <h3>Top spending</h3>
         <div class="card" id="hTop"></div>
-        <h3>Recent</h3>
 
-        <div class="filter-panel">
+        <div class="section-head">
+          <h3>Recent</h3>
+          <button
+            id="hFilterToggle"
+            type="button"
+            class="filter-toggle-btn"
+            aria-expanded="false"
+            aria-controls="hFilterPanel"
+          >
+            <span>🔍 Filters</span>
+            <span id="hFilterBadge" class="filter-dot" hidden></span>
+          </button>
+        </div>
+
+        <div class="filter-panel" id="hFilterPanel" hidden>
           <h3 class="filter-title">Advanced filters</h3>
 
           <div class="filter-grid">
@@ -132,12 +225,22 @@
           </select>
         </div>
 
-        <div class="filter-panel">
-          <h3 class="filter-title">Advanced filters</h3>
+        <details class="filter-panel filter-details">
+          <summary class="filter-summary">
+            <span class="filter-title">⚙️ Advanced filters</span>
+            <span id="txFilterBadge" class="filter-dot" hidden></span>
+          </summary>
 
           <div class="filter-grid">
             <select id="txCat" aria-label="Filter by category">
               <option value="all">All categories</option>
+            </select>
+
+            <select id="txWallet" aria-label="Filter by wallet">
+              <option value="all">All wallets</option>
+              <option value="upi">📱 UPI</option>
+              <option value="cash">💵 Cash</option>
+              <option value="card">💳 Card</option>
             </select>
 
             <select id="txSort" aria-label="Sort transactions">
@@ -185,65 +288,105 @@
             Select a date range to search across months. Without a date range,
             transactions from the selected month are shown.
           </p>
-        </div>
+        </details>
 
         <div id="txl"></div>
         <p id="tEmpty" class="empty" hidden>No transactions found.</p>
       </section>
       <section id="t-bud" hidden>
-        <div class="card">
-          <b>Monthly budget</b
-          ><input
-            id="oB"
-            type="number"
-            inputmode="decimal"
-            min="0"
-            step="any"
-            placeholder="Set overall monthly budget"
-          />
-          <div id="oBar"></div>
+        <div class="seg" id="planMode">
+          <button type="button" data-p="budgets" class="on">🎯 Budgets</button>
+          <button type="button" data-p="goals">💎 Goals</button>
+          <button type="button" data-p="udhar">🤝 Udhar</button>
         </div>
-        <div class="filter-panel">
-          <h3 class="filter-title">Filter categories</h3>
 
-          <div class="filter-grid">
-            <input
-              id="budSearch"
-              type="search"
-              placeholder="Search categories..."
-              aria-label="Search budget categories"
+        <div id="p-budgets">
+          <div class="card">
+            <b>Monthly budget</b
+            ><input
+              id="oB"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="any"
+              placeholder="Set overall monthly budget"
             />
+            <div id="oBar"></div>
+          </div>
+          <div class="filter-panel">
+            <h3 class="filter-title">Filter categories</h3>
 
-            <select id="budSort" aria-label="Sort budget categories">
-              <option value="spend-desc">Spending: High to Low</option>
-              <option value="spend-asc">Spending: Low to High</option>
-              <option value="name-asc">Name: A to Z</option>
-              <option value="name-desc">Name: Z to A</option>
-            </select>
+            <div class="filter-grid">
+              <input
+                id="budSearch"
+                type="search"
+                placeholder="Search categories..."
+                aria-label="Search budget categories"
+              />
 
-            <select id="budStatus" aria-label="Filter budget status">
-              <option value="all">All budget statuses</option>
-              <option value="over">Over budget</option>
-              <option value="within">Within budget</option>
-              <option value="limited">Budget limit set</option>
-              <option value="unlimited">No budget limit</option>
-            </select>
+              <select id="budSort" aria-label="Sort budget categories">
+                <option value="spend-desc">Spending: High to Low</option>
+                <option value="spend-asc">Spending: Low to High</option>
+                <option value="name-asc">Name: A to Z</option>
+                <option value="name-desc">Name: Z to A</option>
+              </select>
 
-            <button id="budReset" type="button" class="reset-filter-btn">
-              <span class="reset-icon" aria-hidden="true">↻</span>
-              <span>Reset filters</span>
+              <select id="budStatus" aria-label="Filter budget status">
+                <option value="all">All budget statuses</option>
+                <option value="over">Over budget</option>
+                <option value="within">Within budget</option>
+                <option value="limited">Budget limit set</option>
+                <option value="unlimited">No budget limit</option>
+              </select>
+
+              <button id="budReset" type="button" class="reset-filter-btn">
+                <span class="reset-icon" aria-hidden="true">↻</span>
+                <span>Reset filters</span>
+              </button>
+            </div>
+          </div>
+          <div class="category-section-heading">
+            <h3>Category budgets</h3>
+            <button id="addC" type="button" class="pri category-add-btn">
+              + Add Category
             </button>
           </div>
+          <ul id="bl" class="list"></ul>
+          <h3>Income categories</h3>
+          <ul id="il" class="list"></ul>
         </div>
-        <div class="category-section-heading">
-          <h3>Category budgets</h3>
-          <button id="addC" type="button" class="pri category-add-btn">
-            + Add Category
-          </button>
+
+        <div id="p-goals" hidden>
+          <div class="card plan-summary" id="goalsSummary"></div>
+          <div class="category-section-heading">
+            <h3>Savings Goals</h3>
+            <button id="addGoalBtn" type="button" class="pri category-add-btn">
+              + New Goal
+            </button>
+          </div>
+          <ul id="goalsList" class="list"></ul>
+          <p id="goalsEmpty" class="empty" hidden>
+            No savings goals yet. Create one for a trip, gadget, or emergency fund!
+          </p>
         </div>
-        <ul id="bl" class="list"></ul>
-        <h3>Income categories</h3>
-        <ul id="il" class="list"></ul>
+
+        <div id="p-udhar" hidden>
+          <div class="stats" id="udharStats">
+            <span><b id="uRec" class="pos"></b>To Receive</span>
+            <span><b id="uPay" class="danger-txt"></b>To Pay</span>
+            <span><b id="uNet"></b>Net Udhar</span>
+          </div>
+          <div class="category-section-heading">
+            <h3>Udhar & Split Ledger</h3>
+            <button id="addUdharBtn" type="button" class="pri category-add-btn">
+              + Add Udhar
+            </button>
+          </div>
+          <ul id="udharList" class="list"></ul>
+          <p id="udharEmpty" class="empty" hidden>
+            No pending udhar or splits. All settled! 🎉
+          </p>
+        </div>
       </section>
       <section id="t-rep" hidden>
         <div class="stats">
@@ -266,9 +409,23 @@
             <div class="hole"><b id="dnT"></b><small>spent</small></div>
           </div>
           <div id="dnL"></div>
+          <div id="catInspector" class="inspector-card" hidden></div>
         </div>
         <h3>Daily spending</h3>
-        <div class="card"><div id="chart"></div></div>
+        <div class="card">
+          <div class="chart-wrap">
+            <div id="paceLine" class="pace-line" hidden>
+              <span id="paceLabel"></span>
+            </div>
+            <div id="chart"></div>
+          </div>
+          <div class="lg" id="chartLg">
+            <span>👆 Tap any bar to inspect</span>
+          </div>
+          <div id="dayInspector" class="inspector-card" hidden></div>
+        </div>
+        <h3>By wallet</h3>
+        <div class="card" id="repWallets"></div>
         <h3>Last 6 months</h3>
         <div class="card">
           <div id="trend"></div>
@@ -276,7 +433,27 @@
         </div>
       </section>
       <section id="t-set" hidden>
-        <div class="card">
+        <div class="card account-card" id="accountCard">
+          <div class="account-row">
+            <div class="account-avatar" id="setAvatar"></div>
+            <div class="b">
+              <div class="t" id="setUserName">Guest</div>
+              <div class="m" id="setUserMeta">Offline device account</div>
+            </div>
+            <button id="logoutBtn" type="button" class="danger">Sign Out</button>
+          </div>
+          <details class="google-setup-help" id="googleSetupHelp">
+            <summary>🔗 Enable Live Google Sign-In (Firebase)</summary>
+            <p class="sub">
+              Google OAuth ke liye apna free Firebase Web Config
+              <code>auth-config.js</code> mein paste karo aur Netlify domain ko
+              Firebase Authorized Domains mein add karo. Tab tak local Email &
+              Guest accounts 100% offline kaam karte hain.
+            </p>
+          </details>
+        </div>
+
+        <div class="card" style="margin-top: 12px">
           <div class="set">
             <span>Currency symbol</span><input id="cur" maxlength="3" />
           </div>
@@ -298,7 +475,7 @@
     <nav id="nav">
       <button data-t="home"><span>🏠</span>Home</button
       ><button data-t="tx"><span>🧾</span>Activity</button
-      ><button data-t="bud"><span>🎯</span>Budgets</button
+      ><button data-t="bud"><span>🎯</span>Plan</button
       ><button data-t="rep"><span>📊</span>Reports</button
       ><button data-t="set"><span>⚙️</span>Settings</button>
     </nav>
@@ -312,13 +489,19 @@
         <label
           >Amount<input
             id="xA"
-            type="number"
+            type="text"
             inputmode="decimal"
-            step="any"
-            min="0.01"
+            autocomplete="off"
             required
-            placeholder="0"
+            placeholder="0 or 120+45"
         /></label>
+        <div class="amt-quick" id="xAmtQuick">
+          <button type="button" data-add="20">+20</button>
+          <button type="button" data-add="50">+50</button>
+          <button type="button" data-add="100">+100</button>
+          <button type="button" data-add="500">+500</button>
+          <button type="button" data-add="clear" class="amt-clear">Clear</button>
+        </div>
         <div class="category-label-row">
           <label for="xC">Category</label>
           <button id="addCategoryFromTx" type="button" class="text-link">
@@ -326,7 +509,17 @@
           </button>
         </div>
         <div class="chips" id="xC"></div>
-        <label>Note<input id="xN" placeholder="Optional" /></label>
+        <label>Wallet</label>
+        <div class="seg wallet-seg" id="xW">
+          <button type="button" data-w="upi">📱 UPI</button>
+          <button type="button" data-w="cash">💵 Cash</button>
+          <button type="button" data-w="card">💳 Card</button>
+        </div>
+        <label
+          >Note<input
+            id="xN"
+            placeholder="Optional (e.g. Chai, Swiggy, Auto)"
+        /></label>
         <div class="row">
           <label>Date<input id="xD" type="date" required /></label
           ><label
@@ -369,15 +562,52 @@
             placeholder="No limit"
         /></label>
         <div class="acts">
-          <button value="save" class="pri">Save</button
-          ><button value="cancel" formnovalidate>Cancel</button
+          <button value="save" class="pri">Save</button>
+          ><button value="cancel" formnovalidate>Cancel</button>
           ><button value="del" id="cDel" formnovalidate class="danger">
             Delete
           </button>
         </div>
       </form>
     </dialog>
+    <dialog id="dg">
+      <form id="fg" method="dialog">
+        <h3>Savings Goal</h3>
+        <label>Goal Name<input id="gName" required placeholder="e.g. Goa Trip, New Laptop" /></label>
+        <div class="row">
+          <label>Icon (emoji)<input id="gIcon" maxlength="4" placeholder="🎯" /></label>
+          <label>Target Amount<input id="gTarget" type="number" inputmode="decimal" min="1" step="any" required placeholder="15000" /></label>
+        </div>
+        <label>Already Saved<input id="gSaved" type="number" inputmode="decimal" min="0" step="any" placeholder="0" /></label>
+        <div class="acts">
+          <button value="save" class="pri">Save</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+          <button value="del" id="gDel" formnovalidate class="danger">Delete</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="du">
+      <form id="fu" method="dialog">
+        <h3>Udhar / Split</h3>
+        <div class="seg" id="uT">
+          <button type="button" data-ut="rec">To Receive – લેવાના</button>
+          <button type="button" data-ut="pay">To Pay – દેવાના</button>
+        </div>
+        <label>Person Name<input id="uPerson" required placeholder="e.g. Rahul, Roommate" /></label>
+        <div class="row">
+          <label>Amount<input id="uAmt" type="number" inputmode="decimal" min="0.01" step="any" required placeholder="500" /></label>
+          <label>Date<input id="uDate" type="date" required /></label>
+        </div>
+        <label>Note<input id="uNote" placeholder="Optional (e.g. Dinner split)" /></label>
+        <div class="acts">
+          <button value="save" class="pri">Save</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+          <button value="del" id="uDel" formnovalidate class="danger">Delete</button>
+        </div>
+      </form>
+    </dialog>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="auth-config.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

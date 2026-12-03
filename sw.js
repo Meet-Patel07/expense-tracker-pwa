@@ -1,10 +1,11 @@
 // Bump VERSION on every deploy so users receive the update.
-const VERSION = "v3";
+const VERSION = "v5";
 const CACHE = "ex-" + VERSION;
 const ASSETS = [
   "./",
   "index.html",
   "styles.css",
+  "auth-config.js",
   "app.js",
   "manifest.webmanifest",
   "icons/icon-192.png",

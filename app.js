@@ -1,6 +1,13 @@
 const $ = (s) => $d.querySelector(s),
   $d = document;
-const KEY = "ex.v1",
+const LEGACY_KEY = "ex.v1",
+  AUTH_USERS_KEY = "ex.auth.users.v1",
+  AUTH_SESSION_KEY = "ex.auth.session.v1",
+  WALLETS = [
+    { id: "upi", label: "UPI", icon: "📱" },
+    { id: "cash", label: "Cash", icon: "💵" },
+    { id: "card", label: "Card", icon: "💳" },
+  ],
   COLS = [
     "#6366f1",
     "#ec4899",
@@ -16,67 +23,113 @@ const KEY = "ex.v1",
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
-let S = { cats: [], tx: [], cfg: {} };
-try {
-  S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}"));
-} catch (e) {}
-S.cfg = Object.assign(
-  {
-    theme: "auto",
-    cur: "₹",
-    budget: 0,
-    lastTab: "home",
-  },
-  S.cfg,
-);
-if (!S.cats.length) {
-  [
-    ["Food", "🍔"],
-    ["Transport", "🚗"],
-    ["Bills", "🧾"],
-    ["Shopping", "🛍️"],
-    ["Health", "💊"],
-    ["Fun", "🎬"],
-    ["Other", "📦"],
-  ].forEach(([n, i], k) =>
-    S.cats.push({
-      id: uid(),
-      name: n,
-      icon: i,
-      type: "exp",
-      budget: 0,
-      color: COLS[k],
-    }),
-  );
-  [
-    ["Salary", "💼"],
-    ["Other income", "💰"],
-  ].forEach(([n, i], k) =>
-    S.cats.push({
-      id: uid(),
-      name: n,
-      icon: i,
-      type: "inc",
-      budget: 0,
-      color: COLS[3 + k],
-    }),
-  );
+const walletInfo = (id) =>
+  WALLETS.find((w) => w.id === id) || WALLETS[0];
 
-  try {
-    localStorage.setItem(KEY, JSON.stringify(S));
-  } catch (e) {
-    console.warn("Could not initialize Expense Tracker storage:", e);
+let KEY = LEGACY_KEY;
+let S = { cats: [], tx: [], goals: [], udhar: [], cfg: {} };
+let currentUser = null;
+let authMode = "login";
+let planTab = "budgets";
+let selectedRepDay = null;
+let selectedRepCat = null;
+let firebaseAuth = null;
+
+function ensureDefaultState() {
+  S = Object.assign({ cats: [], tx: [], goals: [], udhar: [], cfg: {} }, S);
+  if (!Array.isArray(S.cats)) S.cats = [];
+  if (!Array.isArray(S.tx)) S.tx = [];
+  if (!Array.isArray(S.goals)) S.goals = [];
+  if (!Array.isArray(S.udhar)) S.udhar = [];
+  S.cfg = Object.assign(
+    {
+      theme: "auto",
+      cur: "₹",
+      budget: 0,
+      lastTab: "home",
+      noSpendDays: [],
+    },
+    S.cfg,
+  );
+  if (!Array.isArray(S.cfg.noSpendDays)) S.cfg.noSpendDays = [];
+
+  if (!S.cats.length) {
+    [
+      ["Food", "🍔"],
+      ["Transport", "🚗"],
+      ["Bills", "🧾"],
+      ["Shopping", "🛍️"],
+      ["Health", "💊"],
+      ["Fun", "🎬"],
+      ["Other", "📦"],
+    ].forEach(([n, i], k) =>
+      S.cats.push({
+        id: uid(),
+        name: n,
+        icon: i,
+        type: "exp",
+        budget: 0,
+        color: COLS[k],
+      }),
+    );
+    [
+      ["Salary", "💼"],
+      ["Other income", "💰"],
+    ].forEach(([n, i], k) =>
+      S.cats.push({
+        id: uid(),
+        name: n,
+        icon: i,
+        type: "inc",
+        budget: 0,
+        color: COLS[3 + k],
+      }),
+    );
   }
 }
-let tab = ["home", "tx", "bud", "rep", "set"].includes(S.cfg.lastTab)
+
+function loadUserData(userId) {
+  KEY = `ex.u.${userId}`;
+  let raw = localStorage.getItem(KEY);
+  if (!raw && !localStorage.getItem("ex.v1.migrated")) {
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      raw = legacy;
+      try {
+        localStorage.setItem(KEY, legacy);
+        localStorage.setItem("ex.v1.migrated", "1");
+      } catch (e) {}
+    }
+  }
+  S = { cats: [], tx: [], goals: [], udhar: [], cfg: {} };
+  if (raw) {
+    try {
+      S = Object.assign(S, JSON.parse(raw));
+    } catch (e) {}
+  }
+  ensureDefaultState();
+  ensureIncomeCategories();
+  tab = ["home", "tx", "bud", "rep", "set"].includes(S.cfg.lastTab)
     ? S.cfg.lastTab
-    : "home",
+    : "home";
+  off = 0;
+  selectedRepDay = null;
+  selectedRepCat = null;
+  save();
+}
+
+let tab = "home",
   off = 0,
   ft = "all",
   xt = "exp",
+  xw = "upi",
   xc = "",
   ed = null,
   ce = null,
+  ge = null,
+  ue = null,
+  ut = "rec",
+  manualCatPicked = false,
   anim = true,
   tt,
   undoSnap;
@@ -85,6 +138,23 @@ const save = () => {
     localStorage.setItem(KEY, JSON.stringify(S));
   } catch (e) {}
 };
+const haptic = (ms = 10) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch (e) {}
+};
+function parseAmount(raw) {
+  const cleaned = String(raw || "").replace(/\s+/g, "");
+  if (!cleaned) return NaN;
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[+-](?:\d+(?:\.\d+)?|\.\d+))*$/.test(cleaned)) {
+    return NaN;
+  }
+  const parts = cleaned.match(/[+-]?(?:\d+(?:\.\d+)?|\.\d+)/g);
+  if (!parts) return NaN;
+  const total = parts.reduce((sum, part) => sum + Number(part), 0);
+  const rounded = Math.round(total * 100) / 100;
+  return Number.isFinite(rounded) && rounded > 0 ? rounded : NaN;
+}
 
 /* Add default income categories for existing and new users */
 function ensureIncomeCategories() {
@@ -125,8 +195,8 @@ function ensureIncomeCategories() {
   }
 }
 
-ensureIncomeCategories();
-const snap = () => JSON.stringify({ c: S.cats, t: S.tx });
+const snap = () =>
+  JSON.stringify({ c: S.cats, t: S.tx, g: S.goals, u: S.udhar });
 const p2 = (n) => String(n).padStart(2, "0");
 const ymd = (d) =>
   d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
@@ -238,8 +308,10 @@ function toast(msg, sn) {
 $("#undo").onclick = () => {
   if (undoSnap) {
     const d = JSON.parse(undoSnap);
-    S.cats = d.c;
-    S.tx = d.t;
+    S.cats = d.c || S.cats;
+    S.tx = d.t || S.tx;
+    if (Array.isArray(d.g)) S.goals = d.g;
+    if (Array.isArray(d.u)) S.udhar = d.u;
     save();
     render();
   }
@@ -248,6 +320,7 @@ $("#undo").onclick = () => {
 
 function trow(t, i) {
   const c = cat(t.cat);
+  const w = walletInfo(t.wallet);
   const li = $d.createElement("li");
   const inc = t.type === "inc";
 
@@ -261,7 +334,7 @@ function trow(t, i) {
     <div class="b">
       <div class="t">${esc(t.note || c.name)}</div>
       <div class="m">
-        ${esc(c.name)} · ${esc(formatTransactionDateTime(t))}
+        ${esc(c.name)} · ${esc(w.icon)} ${esc(w.label)} · ${esc(formatTransactionDateTime(t))}
         ${t.rep ? " · 🔁 monthly" : ""}
       </div>
     </div>
@@ -355,6 +428,251 @@ const byCat = (l) => {
   );
   return by;
 };
+
+function clearNoSpendForDate(dateStr) {
+  if (!Array.isArray(S.cfg.noSpendDays)) return;
+  const next = S.cfg.noSpendDays.filter((d) => d !== dateStr);
+  if (next.length !== S.cfg.noSpendDays.length) {
+    S.cfg.noSpendDays = next;
+  }
+}
+
+function calcStreak() {
+  const activeDates = new Set(S.tx.map((t) => t.date));
+  (S.cfg.noSpendDays || []).forEach((d) => activeDates.add(d));
+
+  const today = new Date();
+  const todayStr = ymd(today);
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = ymd(yesterday);
+
+  let cursor = null;
+  if (activeDates.has(todayStr)) cursor = new Date(today);
+  else if (activeDates.has(yesterdayStr)) cursor = new Date(yesterday);
+  else return { count: 0, activeToday: false };
+
+  let count = 0;
+  while (count < 3650 && activeDates.has(ymd(cursor))) {
+    count++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return { count, activeToday: activeDates.has(todayStr) };
+}
+
+function findCategoryByHint(hints, type = "exp") {
+  const pool = S.cats.filter((c) => c.type === type);
+  for (const h of hints) {
+    const match = pool.find((c) => c.name.toLowerCase().includes(h));
+    if (match) return match;
+  }
+  return pool[0] || null;
+}
+
+const NOTE_CATEGORY_RULES = [
+  { cat: "food", keys: ["chai", "tea", "coffee", "swiggy", "zomato", "lunch", "dinner", "breakfast", "snack", "pizza", "burger", "food", "tiffin", "nashta", "milk", "dahi"] },
+  { cat: "transport", keys: ["uber", "ola", "rapido", "auto", "rickshaw", "metro", "bus", "train", "petrol", "diesel", "fuel", "cab", "parking", "toll"] },
+  { cat: "bills", keys: ["bill", "electricity", "light", "wifi", "internet", "recharge", "jio", "airtel", "rent", "gas", "water", "emi", "broadband"] },
+  { cat: "shopping", keys: ["amazon", "flipkart", "myntra", "blinkit", "zepto", "instamart", "dmart", "grocery", "groceries", "mall", "clothes", "shoes", "shop"] },
+  { cat: "health", keys: ["med", "medicine", "pharmacy", "doctor", "clinic", "hospital", "gym", "protein", "health", "checkup"] },
+  { cat: "fun", keys: ["movie", "netflix", "spotify", "prime", "game", "bookmyshow", "outing", "party", "trip", "concert"] },
+  { cat: "salary", keys: ["salary", "stipend", "payday", "wages"] },
+  { cat: "freelance", keys: ["freelance", "client", "project", "invoice", "upwork", "fiverr"] },
+  { cat: "cashback", keys: ["cashback", "reward", "refund"] },
+];
+
+function suggestCategoryFromNote(note, type) {
+  const lower = String(note || "").toLowerCase();
+  if (!lower.trim()) return null;
+  for (const rule of NOTE_CATEGORY_RULES) {
+    if (rule.keys.some((k) => lower.includes(k))) {
+      const target = S.cats.find(
+        (c) => c.type === type && c.name.toLowerCase().includes(rule.cat),
+      );
+      if (target) return target.id;
+    }
+  }
+  return null;
+}
+
+function defaultCategoryForType(type) {
+  const recent = [...S.tx]
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .find((t) => t.type === type && S.cats.some((c) => c.id === t.cat && c.type === type));
+  if (recent) return recent.cat;
+  return S.cats.find((c) => c.type === type)?.id || "";
+}
+
+function buildQuickPresets() {
+  const presets = [];
+  const latest = [...S.tx].sort(
+    (a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0),
+  )[0];
+  if (latest) {
+    const lc = cat(latest.cat);
+    presets.push({
+      key: `last-${latest.id}`,
+      label: `↻ ${latest.note || lc.name}`,
+      icon: lc.icon,
+      type: latest.type,
+      amt: latest.amt,
+      catId: latest.cat,
+      wallet: latest.wallet || "upi",
+      note: latest.note || lc.name,
+    });
+  }
+
+  const defaults = [
+    { icon: "☕", label: "Chai", amt: 20, wallet: "upi", hints: ["food", "other"] },
+    { icon: "🛺", label: "Auto", amt: 50, wallet: "cash", hints: ["transport", "other"] },
+    { icon: "🍽️", label: "Lunch", amt: 120, wallet: "upi", hints: ["food", "other"] },
+    { icon: "🛒", label: "Groceries", amt: 200, wallet: "upi", hints: ["shopping", "food", "other"] },
+  ];
+
+  defaults.forEach((d) => {
+    const c = findCategoryByHint(d.hints, "exp");
+    if (!c) return;
+    const dup = presets.some(
+      (p) => p.type === "exp" && p.amt === d.amt && p.note.toLowerCase() === d.label.toLowerCase(),
+    );
+    if (!dup) {
+      presets.push({
+        key: `def-${d.label}`,
+        label: d.label,
+        icon: d.icon,
+        type: "exp",
+        amt: d.amt,
+        catId: c.id,
+        wallet: d.wallet,
+        note: d.label,
+      });
+    }
+  });
+
+  return presets.slice(0, 5);
+}
+
+function logQuickPreset(preset) {
+  const todayStr = ymd(new Date());
+  const sn = snap();
+  const entry = {
+    id: uid(),
+    ts: Date.now(),
+    type: preset.type,
+    amt: preset.amt,
+    cat: preset.catId,
+    wallet: preset.wallet || "upi",
+    date: todayStr,
+    note: preset.note,
+    rep: "",
+    nxt: "",
+  };
+  S.tx.push(entry);
+  if (entry.type === "exp") clearNoSpendForDate(todayStr);
+  runRec();
+  save();
+  haptic(12);
+  render();
+  toast(`Logged ${preset.icon} ${preset.note} · ${money(preset.amt)}`, sn);
+}
+
+function updateFilterBadges() {
+  const hActive =
+    $("#hType").value !== "all" ||
+    $("#hCat").value !== "all" ||
+    $("#hSort").value !== "newest" ||
+    $("#hMin").value !== "" ||
+    $("#hMax").value !== "";
+  $("#hFilterBadge").hidden = !hActive;
+
+  const txActive =
+    $("#txCat").value !== "all" ||
+    $("#txWallet").value !== "all" ||
+    $("#txSort").value !== "newest" ||
+    $("#txFrom").value !== "" ||
+    $("#txTo").value !== "" ||
+    $("#txMin").value !== "" ||
+    $("#txMax").value !== "";
+  $("#txFilterBadge").hidden = !txActive;
+}
+
+function walletBalances(list = S.tx) {
+  const map = { upi: 0, cash: 0, card: 0 };
+  list.forEach((t) => {
+    const key = WALLETS.some((w) => w.id === t.wallet) ? t.wallet : "upi";
+    map[key] += t.type === "inc" ? t.amt : -t.amt;
+  });
+  return map;
+}
+
+function renderWalletStrip() {
+  const box = $("#hWallets");
+  if (!box) return;
+  const bal = walletBalances(S.tx);
+  box.innerHTML = WALLETS.map(
+    (w) =>
+      `<div class="wallet-pill"><span>${w.icon} ${w.label}</span><b class="${bal[w.id] < 0 ? "danger-txt" : ""}">${money(bal[w.id])}</b></div>`,
+  ).join("");
+}
+
+function renderInsight(l, E) {
+  const box = $("#hInsight");
+  if (!box) return;
+
+  if (!l.length) {
+    box.hidden = false;
+    box.innerHTML = `<span>💡</span><span><b>Quick tip:</b> Upar ⚡ Quick log se 1-tap mein roz ka kharch add kar sakte ho.</span>`;
+    return;
+  }
+
+  const B = +S.cfg.budget || 0;
+  const top = Object.entries(byCat(l)).sort((a, b) => b[1] - a[1])[0];
+
+  if (B && E > B && top) {
+    const tc = cat(top[0]);
+    box.hidden = false;
+    box.innerHTML = `<span>⚠️</span><span>Monthly budget cross hua — sabse zyada spend <b>${esc(tc.icon)} ${esc(tc.name)}</b> (${money(top[1])}) par hai.</span>`;
+    return;
+  }
+
+  if (off === 0) {
+    const now = new Date();
+    const day = now.getDate();
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevPrefix = ymd(prev).slice(0, 7);
+    const prevSameWindow = S.tx.filter(
+      (t) =>
+        t.type === "exp" &&
+        t.date.startsWith(prevPrefix) &&
+        Number(t.date.slice(8)) <= day,
+    );
+    const prevE = sumT(prevSameWindow, "exp");
+    if (prevE > 0 && E > 0) {
+      const diffPct = Math.round(((E - prevE) / prevE) * 100);
+      if (diffPct <= -5) {
+        box.hidden = false;
+        box.innerHTML = `<span>📉</span><span>Badhiya! Pichle mahine ke pehle ${day} dino se <b>${Math.abs(diffPct)}% kam</b> kharch hua hai.</span>`;
+        return;
+      }
+      if (diffPct >= 5) {
+        box.hidden = false;
+        box.innerHTML = `<span>📈</span><span>Is mahine ab tak pichle mahine ke same days se <b>${diffPct}% zyada</b> spend chal raha hai.</span>`;
+        return;
+      }
+    }
+  }
+
+  if (top && E > 0) {
+    const tc = cat(top[0]);
+    const pct = Math.round((top[1] / E) * 100);
+    box.hidden = false;
+    box.innerHTML = `<span>🏆</span><span>Top category: <b>${esc(tc.icon)} ${esc(tc.name)}</b> (${pct}% of this month's spend).</span>`;
+    return;
+  }
+
+  box.hidden = true;
+}
+
 function rHome() {
   const l = month(),
     I = sumT(l, "inc"),
@@ -363,10 +681,94 @@ function rHome() {
   $("#bal").textContent = money(I - E);
   $("#hI").textContent = money(I);
   $("#hE").textContent = money(E);
+
+  // Daily streak badge
+  const streak = calcStreak();
+  const streakEl = $("#hStreak");
+  if (streakEl) {
+    streakEl.hidden = false;
+    streakEl.textContent = streak.count
+      ? `🔥 ${streak.count}d streak`
+      : "✨ Start streak";
+    streakEl.classList.toggle("active", streak.activeToday);
+  }
+
+  // Daily Pulse: Today's Spend & Safe-to-Spend / day
+  const now = new Date();
+  const todayStr = ymd(now);
+  const m = ms();
+  const dim = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  const pulseEl = $("#hPulse");
+  if (pulseEl) {
+    if (off === 0) {
+      const todaySpent = sumT(
+        S.tx.filter((t) => t.date === todayStr),
+        "exp",
+      );
+      const daysLeft = Math.max(1, dim - now.getDate() + 1);
+      if (B > 0) {
+        const rem = B - E;
+        const safeDay = rem > 0 ? rem / daysLeft : 0;
+        const statusCls = rem <= 0 ? "danger-txt" : todaySpent > safeDay ? "warn-txt" : "ok-txt";
+        pulseEl.innerHTML =
+          `<span>Aaj spent<b>${money(todaySpent)}</b></span>` +
+          `<span>Safe / day<b class="${statusCls}">${rem > 0 ? money(safeDay) : money(0)}</b></span>`;
+      } else {
+        const avg = E / Math.max(1, now.getDate());
+        pulseEl.innerHTML =
+          `<span>Aaj spent<b>${money(todaySpent)}</b></span>` +
+          `<span>Avg / day<b>${money(avg)}</b></span>`;
+      }
+    } else {
+      pulseEl.innerHTML =
+        `<span>Avg / day<b>${money(E / dim)}</b></span>` +
+        `<span>Entries<b>${l.length}</b></span>`;
+    }
+  }
+
   $("#hBud").innerHTML = B
     ? `<div class="m2">${money(E)} of ${money(B)} budget · ${E > B ? money(E - B) + " over" : money(B - E) + " left"}</div>` +
       pbar(E, B)
     : '<div class="m2">Set a monthly budget in the Budgets tab</div>';
+
+  // Quick log bar & No-Spend Day button
+  const qWrap = $("#hQuickWrap");
+  const qBox = $("#hQuick");
+  const noSpendBtn = $("#hNoSpend");
+  if (qWrap && qBox) {
+    const presets = buildQuickPresets();
+    qBox.innerHTML = "";
+    presets.forEach((p) => {
+      const btn = $d.createElement("button");
+      btn.type = "button";
+      btn.className = "qchip";
+      btn.innerHTML = `<span>${esc(p.icon)}</span><span>${esc(p.label)}</span><b>${money(p.amt)}</b>`;
+      btn.onclick = () => logQuickPreset(p);
+      qBox.append(btn);
+    });
+    const customBtn = $d.createElement("button");
+    customBtn.type = "button";
+    customBtn.className = "qchip qchip-custom";
+    customBtn.textContent = "＋ Custom";
+    customBtn.onclick = () => editX("");
+    qBox.append(customBtn);
+  }
+
+  if (noSpendBtn) {
+    const spentToday = S.tx.some((t) => t.date === todayStr && t.type === "exp");
+    const markedNoSpend = (S.cfg.noSpendDays || []).includes(todayStr);
+    if (off === 0 && !spentToday) {
+      noSpendBtn.hidden = false;
+      noSpendBtn.classList.toggle("done", markedNoSpend);
+      noSpendBtn.textContent = markedNoSpend ? "🎉 No-Spend Day ✔" : "🎉 Mark No-Spend Day";
+    } else {
+      noSpendBtn.hidden = true;
+    }
+  }
+
+  renderInsight(l, E);
+  renderWalletStrip();
+
   const rows = Object.entries(byCat(l))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4);
@@ -400,6 +802,7 @@ function rHome() {
 
   $("#hEmpty").hidden = l.length > 0;
   $("#hFilterEmpty").hidden = rec.length > 0 || l.length === 0;
+  updateFilterBadges();
 }
 function rTx() {
   fillCategoryFilter("#txCat");
@@ -407,6 +810,7 @@ function rTx() {
   const q = $("#q").value.trim().toLowerCase();
   const type = $("#fT").value;
   const category = $("#txCat").value;
+  const wallet = $("#txWallet").value;
   const sort = $("#txSort").value;
   const from = $("#txFrom").value;
   const to = $("#txTo").value;
@@ -415,10 +819,12 @@ function rTx() {
 
   let rows = source.filter((t) => {
     const categoryName = cat(t.cat).name;
+    const txWallet = t.wallet || "upi";
     const searchableText = `${t.note || ""} ${categoryName}`.toLowerCase();
 
     if (type !== "all" && t.type !== type) return false;
     if (category !== "all" && t.cat !== category) return false;
+    if (wallet !== "all" && txWallet !== wallet) return false;
     if (q && !searchableText.includes(q)) return false;
     if (from && t.date < from) return false;
     if (to && t.date > to) return false;
@@ -469,6 +875,7 @@ function rTx() {
   }
 
   $("#tEmpty").hidden = rows.length > 0;
+  updateFilterBadges();
 }
 function crow(c, sp, i) {
   const li = $d.createElement("li");
@@ -478,6 +885,22 @@ function crow(c, sp, i) {
   return li;
 }
 function rBud() {
+  $d.querySelectorAll("#planMode button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.p === planTab),
+  );
+  $("#p-budgets").hidden = planTab !== "budgets";
+  $("#p-goals").hidden = planTab !== "goals";
+  $("#p-udhar").hidden = planTab !== "udhar";
+
+  if (planTab === "goals") {
+    rGoals();
+    return;
+  }
+  if (planTab === "udhar") {
+    rUdhar();
+    return;
+  }
+
   const l = month();
   const B = +S.cfg.budget || 0;
   const E = sumT(l, "exp");
@@ -559,10 +982,141 @@ function rBud() {
     il.innerHTML = '<li class="empty">No matching income categories.</li>';
   }
 }
+
+function rGoals() {
+  const goals = S.goals || [];
+  const totalSaved = goals.reduce((s, g) => s + Number(g.saved || 0), 0);
+  const totalTarget = goals.reduce((s, g) => s + Number(g.target || 0), 0);
+  const overallPct = totalTarget ? Math.round((totalSaved / totalTarget) * 100) : 0;
+
+  $("#goalsSummary").innerHTML = `
+    <div>
+      <small class="m">Total saved across ${goals.length} goal${goals.length === 1 ? "" : "s"}</small>
+      <b>${money(totalSaved)}</b>
+    </div>
+    <div style="text-align:right">
+      <small class="m">Target: ${money(totalTarget)}</small>
+      <b class="pos">${overallPct}%</b>
+    </div>
+  `;
+
+  const list = $("#goalsList");
+  list.innerHTML = "";
+  goals.forEach((g, i) => {
+    const pct = g.target ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0;
+    const done = g.saved >= g.target && g.target > 0;
+    const li = $d.createElement("li");
+    li.className = "goal-card";
+    li.style.setProperty("--i", Math.min(i, 8));
+    li.innerHTML = `
+      <div class="goal-top">
+        <div class="ic" style="background:${done ? "#10b98122" : "#6366f122"}">${esc(g.icon || "🎯")}</div>
+        <div class="b">
+          <div class="t">${esc(g.name)} ${done ? "🏆" : ""}</div>
+          <div class="m">${money(g.saved)} of ${money(g.target)} (${pct}%)</div>
+          ${pbar(g.saved, Math.max(1, g.target))}
+        </div>
+      </div>
+      <div class="goal-actions">
+        <button type="button" data-gadd="100">+ ${esc(S.cfg.cur)}100</button>
+        <button type="button" data-gadd="500">+ ${esc(S.cfg.cur)}500</button>
+        <button type="button" data-gadd="custom">Custom +</button>
+        <button type="button" data-gedit="1" style="margin-left:auto">Edit</button>
+      </div>
+    `;
+    li.querySelectorAll("button[data-gadd]").forEach((btn) => {
+      btn.onclick = () => {
+        let amt = 0;
+        if (btn.dataset.gadd === "custom") {
+          const val = prompt(`Add money to "${g.name}":`, "1000");
+          if (val === null) return;
+          amt = parseAmount(val);
+          if (!Number.isFinite(amt) || amt <= 0) return toast("Invalid amount");
+        } else {
+          amt = Number(btn.dataset.gadd);
+        }
+        const sn = snap();
+        g.saved = Math.round(((Number(g.saved) || 0) + amt) * 100) / 100;
+        save();
+        haptic(14);
+        render();
+        toast(
+          g.saved >= g.target
+            ? `🏆 Goal achieved: ${g.name}!`
+            : `Saved +${money(amt)} to ${g.name}`,
+          sn,
+        );
+      };
+    });
+    li.querySelector("button[data-gedit]").onclick = () => editGoal(g.id);
+    list.append(li);
+  });
+
+  $("#goalsEmpty").hidden = goals.length > 0;
+}
+
+function rUdhar() {
+  const list = [...(S.udhar || [])].sort(
+    (a, b) => Number(!!a.settled) - Number(!!b.settled) || b.date.localeCompare(a.date),
+  );
+  const rec = list
+    .filter((u) => !u.settled && u.type === "rec")
+    .reduce((s, u) => s + Number(u.amt || 0), 0);
+  const pay = list
+    .filter((u) => !u.settled && u.type === "pay")
+    .reduce((s, u) => s + Number(u.amt || 0), 0);
+  const net = rec - pay;
+
+  $("#uRec").textContent = money(rec);
+  $("#uPay").textContent = money(pay);
+  const netEl = $("#uNet");
+  netEl.textContent = (net >= 0 ? "+" : "") + money(net);
+  netEl.className = net >= 0 ? "pos" : "danger-txt";
+
+  const ul = $("#udharList");
+  ul.innerHTML = "";
+  list.forEach((u, i) => {
+    const isRec = u.type === "rec";
+    const li = $d.createElement("li");
+    li.className = "udhar-card" + (u.settled ? " settled" : "");
+    li.style.setProperty("--i", Math.min(i, 8));
+    li.innerHTML = `
+      <div class="udhar-top">
+        <div class="ic" style="background:${isRec ? "#10b98122" : "#ef444422"}">${isRec ? "🤝" : "💸"}</div>
+        <div class="b">
+          <div class="t">${esc(u.person)}</div>
+          <div class="m">${isRec ? "To receive" : "To pay"} · ${esc(fmtDay(u.date))}${u.note ? " · " + esc(u.note) : ""}</div>
+        </div>
+        <div class="r">
+          <b class="${isRec ? "pos" : "danger-txt"}">${isRec ? "+" : "−"}${money(u.amt)}</b>
+        </div>
+      </div>
+      <div class="udhar-actions">
+        <button type="button" data-usettle="1">${u.settled ? "↻ Reopen" : "✔ Mark Settled"}</button>
+        <button type="button" data-uedit="1" style="margin-left:auto">Edit</button>
+      </div>
+    `;
+    li.querySelector("button[data-usettle]").onclick = () => {
+      const sn = snap();
+      u.settled = !u.settled;
+      u.settledAt = u.settled ? Date.now() : 0;
+      save();
+      haptic(12);
+      render();
+      toast(u.settled ? `Settled with ${u.person} ✔` : `Reopened ${u.person}`, sn);
+    };
+    li.querySelector("button[data-uedit]").onclick = () => editUdhar(u.id);
+    ul.append(li);
+  });
+
+  $("#udharEmpty").hidden = list.length > 0;
+}
+
 function rRep() {
   const l = month(),
     E = sumT(l, "exp"),
     I = sumT(l, "inc"),
+    B = +S.cfg.budget || 0,
     m = ms(),
     y = m.getFullYear(),
     mo = m.getMonth(),
@@ -591,6 +1145,10 @@ function rRep() {
 
     return b[1] - a[1];
   });
+  if (selectedRepCat && !rows.some(([id]) => id === selectedRepCat)) {
+    selectedRepCat = null;
+  }
+
   let acc = 0;
   $("#dnT").textContent = money(E);
   $("#dn").style.background = rows.length
@@ -604,24 +1162,124 @@ function rRep() {
         .join(",") +
       ")"
     : "var(--line)";
-  $("#dnL").innerHTML = rows
-    .map(([id, v]) => {
-      const c = cat(id);
-      return `<div class="bt" style="margin:8px 0"><i class="dot" style="background:${col(c.color)}"></i><span>${esc(c.icon)} ${esc(c.name)}</span><small>${Math.round((v / E) * 100)}%</small><b>${money(v)}</b></div>`;
-    })
-    .join("");
+  $("#dnL").innerHTML = rows.length
+    ? rows
+        .map(([id, v]) => {
+          const c = cat(id);
+          const sel = selectedRepCat === id ? " sel" : "";
+          return `<div class="bt dn-row${sel}" data-cid="${esc(id)}" style="margin:4px 0"><i class="dot" style="background:${col(c.color)}"></i><span>${esc(c.icon)} ${esc(c.name)}</span><small>${Math.round((v / E) * 100)}%</small><b>${money(v)}</b></div>`;
+        })
+        .join("")
+    : '<p class="empty">No category spending this month.</p>';
+
+  $("#dnL").querySelectorAll(".dn-row").forEach((el) => {
+    el.onclick = () => {
+      selectedRepCat =
+        selectedRepCat === el.dataset.cid ? null : el.dataset.cid;
+      rRep();
+    };
+  });
+
+  const catInsp = $("#catInspector");
+  if (selectedRepCat) {
+    const c = cat(selectedRepCat);
+    const catTx = sortTransactions(
+      l.filter((t) => t.type === "exp" && t.cat === selectedRepCat),
+      "newest",
+    );
+    catInsp.hidden = false;
+    catInsp.innerHTML =
+      `<div class="inspector-head"><b>${esc(c.icon)} ${esc(c.name)} (${catTx.length})</b><button type="button" id="closeCatInsp" class="ghost" style="min-height:28px;padding:2px 8px">✕</button></div>` +
+      `<div class="inspector-list">${catTx
+        .slice(0, 6)
+        .map(
+          (t) =>
+            `<div class="inspector-item"><span>${esc(t.note || c.name)} · ${esc(fmtDay(t.date))}</span><b>${money(t.amt)}</b></div>`,
+        )
+        .join("")}</div>`;
+    $("#closeCatInsp").onclick = () => {
+      selectedRepCat = null;
+      rRep();
+    };
+  } else {
+    catInsp.hidden = true;
+  }
+
   const per = {};
   l.filter((t) => t.type === "exp").forEach((t) => {
     const d = +t.date.slice(8);
     per[d] = (per[d] || 0) + t.amt;
   });
-  const mx = Math.max(1, ...Object.values(per)),
+  const dailyPace = B > 0 ? B / dim : 0;
+  const mx = Math.max(1, dailyPace, ...Object.values(per)),
     t0 = ymd(n);
+
+  const paceLine = $("#paceLine");
+  if (dailyPace > 0) {
+    paceLine.hidden = false;
+    paceLine.style.bottom = `${14 + Math.min(100, (dailyPace / mx) * 100)}px`;
+    $("#paceLabel").textContent = `Pace ${money(dailyPace)}`;
+  } else {
+    paceLine.hidden = true;
+  }
+
+  $("#chartLg").innerHTML = dailyPace > 0
+    ? `<span>🟡 Daily budget pace (${money(dailyPace)}/day)</span><span>👆 Tap bar to inspect</span>`
+    : `<span>👆 Tap any bar to inspect day</span>`;
+
   $("#chart").innerHTML = Array.from({ length: dim }, (_, i) => {
     const d = i + 1,
       v = per[d] || 0;
-    return `<div class="c${ymd(new Date(y, mo, d)) === t0 ? " now" : ""}"><em></em><div class="bw"><div class="bar" style="height:${(v / mx) * 100}%;--i:${i}"></div></div><small>${d === 1 || d % 5 === 0 ? d : ""}</small></div>`;
+    const isSel = selectedRepDay === d;
+    return `<div class="c${ymd(new Date(y, mo, d)) === t0 ? " now" : ""}${isSel ? " sel" : ""}" data-day="${d}" title="${d} ${m.toLocaleDateString(undefined, { month: "short" })}: ${money(v)}"><em></em><div class="bw"><div class="bar" style="height:${(v / mx) * 100}%;--i:${i}"></div></div><small>${d === 1 || d % 5 === 0 ? d : ""}</small></div>`;
   }).join("");
+
+  $("#chart").querySelectorAll(".c[data-day]").forEach((bar) => {
+    bar.onclick = () => {
+      const dayNum = Number(bar.dataset.day);
+      selectedRepDay = selectedRepDay === dayNum ? null : dayNum;
+      rRep();
+    };
+  });
+
+  const dayInsp = $("#dayInspector");
+  if (selectedRepDay) {
+    const dayDate = `${y}-${p2(mo + 1)}-${p2(selectedRepDay)}`;
+    const dayTx = l.filter((t) => t.date === dayDate && t.type === "exp");
+    const dayTot = sumT(dayTx, "exp");
+    dayInsp.hidden = false;
+    dayInsp.innerHTML =
+      `<div class="inspector-head"><b>${esc(fmtDay(dayDate))} · ${money(dayTot)}</b><button type="button" id="closeDayInsp" class="ghost" style="min-height:28px;padding:2px 8px">✕</button></div>` +
+      (dayTx.length
+        ? `<div class="inspector-list">${dayTx
+            .map((t) => {
+              const c = cat(t.cat);
+              return `<div class="inspector-item"><span>${esc(c.icon)} ${esc(t.note || c.name)}</span><b>${money(t.amt)}</b></div>`;
+            })
+            .join("")}</div>`
+        : '<div class="m">No expenses recorded on this day.</div>');
+    $("#closeDayInsp").onclick = () => {
+      selectedRepDay = null;
+      rRep();
+    };
+  } else {
+    dayInsp.hidden = true;
+  }
+
+  // Wallet breakdown for selected month
+  const walletSpend = { upi: 0, cash: 0, card: 0 };
+  l.filter((t) => t.type === "exp").forEach((t) => {
+    const wid = WALLETS.some((w) => w.id === t.wallet) ? t.wallet : "upi";
+    walletSpend[wid] += t.amt;
+  });
+  $("#repWallets").innerHTML = E > 0
+    ? WALLETS.map((w) => {
+        const val = walletSpend[w.id];
+        const pct = Math.round((val / E) * 100);
+        return `<div class="br"><div class="bt"><span>${w.icon} ${w.label}</span><small>${pct}%</small><b>${money(val)}</b></div><div class="pb"><div class="ok" style="width:${pct}%"></div></div></div>`;
+      }).join("")
+    : '<p class="empty">No wallet spending this month.</p>';
+
   const T = [];
   for (let k = 5; k >= 0; k--) {
     const s = new Date(y, mo - k, 1),
@@ -644,13 +1302,38 @@ function rRep() {
 }
 function rSet() {
   $("#cur").value = S.cfg.cur;
+  if (currentUser) {
+    const initials = (currentUser.name || "G")
+      .split(/\s+/)
+      .map((s) => s[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+    const av = $("#setAvatar");
+    av.innerHTML = currentUser.photo
+      ? `<img src="${esc(currentUser.photo)}" alt="" />`
+      : esc(initials);
+    $("#setUserName").textContent = currentUser.name || "Guest";
+    const modeLabel =
+      currentUser.provider === "google"
+        ? "Google Cloud Account"
+        : currentUser.provider === "firebase"
+          ? "Cloud Email Account"
+          : currentUser.provider === "local"
+            ? "Local Device Account"
+            : "Guest Mode (Device Only)";
+    $("#setUserMeta").textContent = currentUser.email
+      ? `${currentUser.email} · ${modeLabel}`
+      : modeLabel;
+    $("#googleSetupHelp").hidden = hasFirebaseConfig();
+  }
 }
 const R = { home: rHome, tx: rTx, bud: rBud, rep: rRep, set: rSet };
 function render() {
   const N = {
     home: "Home",
     tx: "Activity",
-    bud: "Budgets",
+    bud: "Plan",
     rep: "Reports",
     set: "Settings",
   };
@@ -698,11 +1381,15 @@ $d.querySelectorAll("#nav button").forEach(
 );
 $("#mPrev").onclick = () => {
   off--;
+  selectedRepDay = null;
+  selectedRepCat = null;
   anim = true;
   render();
 };
 $("#mNext").onclick = () => {
   off++;
+  selectedRepDay = null;
+  selectedRepCat = null;
   anim = true;
   render();
 };
@@ -728,6 +1415,7 @@ onElement("#hReset", "click", () => {
 onElement("#q", "input", render);
 onElement("#fT", "change", render);
 onElement("#txCat", "change", render);
+onElement("#txWallet", "change", render);
 onElement("#txSort", "change", render);
 onElement("#txFrom", "change", render);
 onElement("#txTo", "change", render);
@@ -738,6 +1426,7 @@ onElement("#txReset", "click", () => {
   $("#q").value = "";
   $("#fT").value = "all";
   $("#txCat").value = "all";
+  $("#txWallet").value = "all";
   $("#txSort").value = "newest";
   $("#txFrom").value = "";
   $("#txTo").value = "";
@@ -745,6 +1434,15 @@ onElement("#txReset", "click", () => {
   $("#txMax").value = "";
   render();
 });
+
+$d.querySelectorAll("#planMode button").forEach((b) => {
+  b.onclick = () => {
+    planTab = b.dataset.p;
+    rBud();
+  };
+});
+onElement("#addGoalBtn", "click", () => editGoal(""));
+onElement("#addUdharBtn", "click", () => editUdhar(""));
 
 // Budget filters
 onElement("#budSearch", "input", render);
@@ -760,7 +1458,31 @@ onElement("#budReset", "click", () => {
 
 // Reports filters
 onElement("#repSort", "change", render);
-$("#repSort").addEventListener("change", render);
+
+onElement("#hFilterToggle", "click", () => {
+  const panel = $("#hFilterPanel");
+  const btn = $("#hFilterToggle");
+  if (!panel || !btn) return;
+  panel.hidden = !panel.hidden;
+  btn.setAttribute("aria-expanded", String(!panel.hidden));
+});
+
+onElement("#hNoSpend", "click", () => {
+  const todayStr = ymd(new Date());
+  if (!Array.isArray(S.cfg.noSpendDays)) S.cfg.noSpendDays = [];
+  const exists = S.cfg.noSpendDays.includes(todayStr);
+  if (exists) {
+    S.cfg.noSpendDays = S.cfg.noSpendDays.filter((d) => d !== todayStr);
+    toast("No-Spend Day removed");
+  } else {
+    S.cfg.noSpendDays.push(todayStr);
+    haptic(15);
+    toast("🎉 No-Spend Day logged! Streak alive 🔥");
+  }
+  save();
+  render();
+});
+
 $("#oB").onchange = (e) => {
   S.cfg.budget = +e.target.value || 0;
   save();
@@ -778,6 +1500,7 @@ function chips() {
       x.className = "chip" + (c.id === xc ? " on" : "");
       x.innerHTML = `<span>${esc(c.icon)}</span>${esc(c.name)}`;
       x.onclick = () => {
+        manualCatPicked = true;
         xc = c.id;
         chips();
       };
@@ -786,7 +1509,9 @@ function chips() {
 }
 function setT(t) {
   xt = t;
-  if (!S.cats.some((c) => c.id === xc && c.type === t)) xc = "";
+  if (!S.cats.some((c) => c.id === xc && c.type === t)) {
+    xc = !ed?.id ? defaultCategoryForType(t) : "";
+  }
   $d.querySelectorAll("#xT button").forEach((b) =>
     b.classList.toggle("on", b.dataset.t === t),
   );
@@ -795,20 +1520,55 @@ function setT(t) {
 $d.querySelectorAll("#xT button").forEach(
   (b) => (b.onclick = () => setT(b.dataset.t)),
 );
-function editX(id) {
+function setW(w) {
+  xw = WALLETS.some((x) => x.id === w) ? w : "upi";
+  $d.querySelectorAll("#xW button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.w === xw),
+  );
+}
+$d.querySelectorAll("#xW button").forEach(
+  (b) => (b.onclick = () => setW(b.dataset.w)),
+);
+$("#xAmtQuick")?.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-add]");
+  if (!btn) return;
+  const val = btn.dataset.add;
+  const input = $("#xA");
+  if (val === "clear") {
+    input.value = "";
+  } else {
+    const current = parseAmount(input.value) || 0;
+    const next = Math.round((current + Number(val)) * 100) / 100;
+    input.value = String(next);
+  }
+  haptic(6);
+  input.focus();
+});
+$("#xN")?.addEventListener("input", (ev) => {
+  if (manualCatPicked || ed?.id) return;
+  const suggested = suggestCategoryFromNote(ev.target.value, xt);
+  if (suggested && suggested !== xc) {
+    xc = suggested;
+    chips();
+  }
+});
+function editX(id, defaultType = "exp") {
   const t = id ? S.tx.find((x) => x.id === id) : null;
   if (id && !t) return;
+  manualCatPicked = false;
   ed = t || {
     id: "",
-    type: "exp",
+    type: defaultType,
     amt: 0,
-    cat: "",
+    cat: defaultCategoryForType(defaultType),
+    wallet: "upi",
     date: off ? ymd(ms()) : ymd(new Date()),
     note: "",
     rep: "",
   };
   xc = ed.cat;
   setT(ed.type);
+  setW(ed.wallet || "upi");
   $("#xA").value = ed.amt || "";
   $("#xD").value = ed.date;
   $("#xN").value = ed.note || "";
@@ -817,10 +1577,24 @@ function editX(id) {
   $("#xDel").hidden = !ed.id;
   $("#dx").returnValue = "";
   $("#dx").showModal();
+  setTimeout(() => {
+    const amtInput = $("#xA");
+    if (amtInput) {
+      amtInput.focus();
+      if (!ed?.id) amtInput.select?.();
+    }
+  }, 60);
 }
 $("#fab").onclick = () => editX("");
 $("#fx").addEventListener("submit", (ev) => {
   if (ev.submitter && ev.submitter.value !== "save") return;
+  const amt = parseAmount($("#xA").value);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    ev.preventDefault();
+    $("#xE").textContent = "Please enter a valid amount (e.g. 120 or 120+45).";
+    $("#xA").focus();
+    return;
+  }
   if (!xc) {
     ev.preventDefault();
     $("#xE").textContent = "Please pick a category.";
@@ -835,10 +1609,13 @@ $("#dx").addEventListener("close", () => {
   let msg = "Saved ✔";
   if (r === "save") {
     const old = e.date;
+    const parsedAmt = parseAmount($("#xA").value);
+    if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) return;
     Object.assign(e, {
       type: xt,
-      amt: Math.round(parseFloat($("#xA").value) * 100) / 100,
+      amt: parsedAmt,
       cat: xc,
+      wallet: xw,
       date: $("#xD").value,
       note: $("#xN").value.trim(),
       rep: $("#xR").value,
@@ -855,7 +1632,9 @@ $("#dx").addEventListener("close", () => {
       e.ts = Date.now();
       S.tx.push(e);
     }
+    if (e.type === "exp") clearNoSpendForDate(e.date);
     runRec();
+    haptic(10);
     if (e.type === "exp") {
       const l = S.tx.filter((t) => t.date.startsWith(e.date.slice(0, 7))),
         c = cat(e.cat),
@@ -863,9 +1642,14 @@ $("#dx").addEventListener("close", () => {
       if (c.budget && byCat(l)[e.cat] > c.budget)
         msg = "⚠️ " + c.name + " budget exceeded";
       else if (B && sumT(l, "exp") > B) msg = "⚠️ Monthly budget exceeded";
+      else {
+        const streak = calcStreak();
+        if (streak.count >= 3) msg = `Saved ✔ · 🔥 ${streak.count}d streak!`;
+      }
     }
   } else if (r === "del") {
     S.tx = S.tx.filter((x) => x !== e);
+    haptic(12);
     msg = "Deleted";
   } else return;
   save();
@@ -1001,8 +1785,6 @@ function cycleTheme() {
     icon.classList.add("theme-turn");
   }
 }
-
-$("#themeToggle").onclick = cycleTheme;
 
 $("#themeToggle").onclick = cycleTheme;
 
@@ -1325,7 +2107,12 @@ $("#file").onchange = async (e) => {
     if (confirm("Replace all current data with this backup?")) {
       S.cats = d.cats;
       S.tx = d.tx;
+      if (Array.isArray(d.goals)) S.goals = d.goals;
+      if (Array.isArray(d.udhar)) S.udhar = d.udhar;
       S.cfg = Object.assign(S.cfg, d.cfg);
+      ensureDefaultState();
+      ensureIncomeCategories();
+      runRec();
       save();
       theme();
       render();
@@ -1346,6 +2133,408 @@ $("#clrT").onclick = () => {
   }
 };
 
+// ---- Goals & Udhar editors ----
+function editGoal(id) {
+  ge = id
+    ? (S.goals || []).find((g) => g.id === id)
+    : { id: "", name: "", icon: "🎯", target: 0, saved: 0, createdAt: Date.now() };
+  if (!ge) return;
+  $("#gName").value = ge.name;
+  $("#gIcon").value = ge.icon || "🎯";
+  $("#gTarget").value = ge.target || "";
+  $("#gSaved").value = ge.saved || "";
+  $("#gDel").hidden = !ge.id;
+  $("#dg").returnValue = "";
+  $("#dg").showModal();
+}
+
+$("#dg").addEventListener("close", () => {
+  const r = $("#dg").returnValue;
+  const g = ge;
+  if (!g) return;
+  ge = null;
+  const sn = snap();
+  if (r === "save") {
+    const name = $("#gName").value.trim();
+    const target = Number($("#gTarget").value) || 0;
+    const saved = Math.max(0, Number($("#gSaved").value) || 0);
+    if (!name || target <= 0) return;
+    Object.assign(g, {
+      name,
+      icon: $("#gIcon").value.trim() || "🎯",
+      target: Math.round(target * 100) / 100,
+      saved: Math.round(saved * 100) / 100,
+    });
+    if (!g.id) {
+      g.id = uid();
+      (S.goals ||= []).push(g);
+    }
+    save();
+    haptic(10);
+    render();
+    toast(`Goal saved: ${g.name}`);
+  } else if (r === "del") {
+    S.goals = (S.goals || []).filter((x) => x !== g);
+    save();
+    render();
+    toast("Goal deleted", sn);
+  }
+});
+
+function setUdharType(t) {
+  ut = t === "pay" ? "pay" : "rec";
+  $d.querySelectorAll("#uT button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.ut === ut),
+  );
+}
+$d.querySelectorAll("#uT button").forEach(
+  (b) => (b.onclick = () => setUdharType(b.dataset.ut)),
+);
+
+function editUdhar(id) {
+  ue = id
+    ? (S.udhar || []).find((u) => u.id === id)
+    : {
+        id: "",
+        type: "rec",
+        person: "",
+        amt: 0,
+        date: ymd(new Date()),
+        note: "",
+        settled: false,
+      };
+  if (!ue) return;
+  setUdharType(ue.type);
+  $("#uPerson").value = ue.person || "";
+  $("#uAmt").value = ue.amt || "";
+  $("#uDate").value = ue.date || ymd(new Date());
+  $("#uNote").value = ue.note || "";
+  $("#uDel").hidden = !ue.id;
+  $("#du").returnValue = "";
+  $("#du").showModal();
+}
+
+$("#du").addEventListener("close", () => {
+  const r = $("#du").returnValue;
+  const u = ue;
+  if (!u) return;
+  ue = null;
+  const sn = snap();
+  if (r === "save") {
+    const person = $("#uPerson").value.trim();
+    const amt = Math.round((Number($("#uAmt").value) || 0) * 100) / 100;
+    if (!person || amt <= 0) return;
+    Object.assign(u, {
+      type: ut,
+      person,
+      amt,
+      date: $("#uDate").value || ymd(new Date()),
+      note: $("#uNote").value.trim(),
+    });
+    if (!u.id) {
+      u.id = uid();
+      (S.udhar ||= []).push(u);
+    }
+    save();
+    haptic(10);
+    render();
+    toast(`Saved udhar with ${u.person}`);
+  } else if (r === "del") {
+    S.udhar = (S.udhar || []).filter((x) => x !== u);
+    save();
+    render();
+    toast("Udhar entry deleted", sn);
+  }
+});
+
+// ---- Boot Loader & Authentication ----
+function hasFirebaseConfig() {
+  const cfg = window.EXPENSE_AUTH_CONFIG?.firebase;
+  return Boolean(cfg && cfg.apiKey && cfg.authDomain && cfg.projectId);
+}
+
+async function hashPassword(password, salt) {
+  const text = `${salt}:${password}`;
+  if (window.crypto?.subtle) {
+    const bytes = new TextEncoder().encode(text);
+    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function getLocalUsers() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveLocalUsers(users) {
+  localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+}
+
+function saveSession(user) {
+  if (user) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+  else localStorage.removeItem(AUTH_SESSION_KEY);
+}
+
+function updateHeaderUserChip() {
+  const chip = $("#userChip");
+  const av = $("#userChipAvatar");
+  const nm = $("#userChipName");
+  if (!chip || !av || !nm) return;
+  if (!currentUser) {
+    chip.hidden = true;
+    return;
+  }
+  chip.hidden = false;
+  const initials = (currentUser.name || "G")
+    .split(/\s+/)
+    .map((s) => s[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  av.innerHTML = currentUser.photo
+    ? `<img src="${esc(currentUser.photo)}" alt="" />`
+    : esc(initials);
+  nm.textContent = (currentUser.name || "Guest").split(" ")[0];
+}
+
+function setAuthMode(mode) {
+  authMode = mode === "signup" ? "signup" : "login";
+  $d.querySelectorAll("#authMode button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.mode === authMode),
+  );
+  $("#authNameWrap").hidden = authMode !== "signup";
+  $("#authName").required = authMode === "signup";
+  $("#authPass").autocomplete =
+    authMode === "signup" ? "new-password" : "current-password";
+  $("#authSubmit").textContent =
+    authMode === "signup" ? "Create Account" : "Log In";
+  $("#authErr").textContent = "";
+}
+
+function hideBootLoader() {
+  const loader = $("#appLoader");
+  if (!loader) return;
+  setTimeout(() => loader.classList.add("out"), 320);
+}
+
+function enterAuthenticatedApp(user) {
+  currentUser = user;
+  saveSession(user);
+  loadUserData(user.uid);
+  $d.body.classList.remove("auth-locked");
+  $("#authGate").hidden = true;
+  updateHeaderUserChip();
+  theme();
+  runRec();
+
+  const launchParams = new URLSearchParams(location.search);
+  const launchTab = launchParams.get("tab");
+  if (launchTab && ["home", "tx", "bud", "rep", "set"].includes(launchTab)) {
+    tab = launchTab;
+    S.cfg.lastTab = tab;
+  }
+  render();
+  if (launchParams.get("action") === "add") {
+    const t = launchParams.get("type") === "inc" ? "inc" : "exp";
+    editX("", t);
+  }
+  hideBootLoader();
+}
+
+function showAuthGate() {
+  currentUser = null;
+  saveSession(null);
+  updateHeaderUserChip();
+  $d.body.classList.add("auth-locked");
+  $("#authGate").hidden = false;
+  $("#authProviderHint").textContent = hasFirebaseConfig()
+    ? "Firebase Cloud Auth connected — Google Sign-In & Email ready."
+    : "Local Email & Guest mode active. Add Firebase config in auth-config.js anytime for live Google Sign-In.";
+  hideBootLoader();
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = $d.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = reject;
+    $d.head.appendChild(s);
+  });
+}
+
+async function initFirebaseIfConfigured() {
+  if (!hasFirebaseConfig()) return null;
+  try {
+    if (!window.firebase?.auth) {
+      await loadScript(
+        "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js",
+      );
+      await loadScript(
+        "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js",
+      );
+    }
+    if (!window.firebase.apps.length) {
+      window.firebase.initializeApp(window.EXPENSE_AUTH_CONFIG.firebase);
+    }
+    return window.firebase.auth();
+  } catch (e) {
+    console.warn("Firebase failed to initialize, falling back to local auth:", e);
+    return null;
+  }
+}
+
+$d.querySelectorAll("#authMode button").forEach((b) => {
+  b.onclick = () => setAuthMode(b.dataset.mode);
+});
+
+$("#authForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("#authErr").textContent = "";
+  const email = $("#authEmail").value.trim().toLowerCase();
+  const password = $("#authPass").value;
+  const name = $("#authName").value.trim();
+
+  if (!email || password.length < 6) {
+    $("#authErr").textContent = "Valid email aur min 6-character password daalo.";
+    return;
+  }
+
+  if (firebaseAuth) {
+    try {
+      let cred;
+      if (authMode === "signup") {
+        cred = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+        if (name) await cred.user.updateProfile({ displayName: name });
+      } else {
+        cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
+      }
+      const u = cred.user;
+      enterAuthenticatedApp({
+        uid: u.uid,
+        name: name || u.displayName || email.split("@")[0],
+        email: u.email,
+        photo: u.photoURL || "",
+        provider: "firebase",
+      });
+      return;
+    } catch (err) {
+      $("#authErr").textContent = err.message || "Authentication failed.";
+      return;
+    }
+  }
+
+  const users = getLocalUsers();
+  if (authMode === "signup") {
+    if (!name) {
+      $("#authErr").textContent = "Please enter your name.";
+      return;
+    }
+    if (users.some((u) => u.email === email)) {
+      $("#authErr").textContent = "Is email se account already bana hai. Log In try karo.";
+      return;
+    }
+    const salt = uid();
+    const passHash = await hashPassword(password, salt);
+    const newUser = {
+      uid: `loc_${uid()}`,
+      name,
+      email,
+      salt,
+      passHash,
+      createdAt: Date.now(),
+    };
+    users.push(newUser);
+    saveLocalUsers(users);
+    enterAuthenticatedApp({
+      uid: newUser.uid,
+      name: newUser.name,
+      email: newUser.email,
+      photo: "",
+      provider: "local",
+    });
+    toast(`Welcome, ${newUser.name}! 🎉`);
+  } else {
+    const existing = users.find((u) => u.email === email);
+    if (!existing) {
+      $("#authErr").textContent = "Account nahi mila. Pehle Sign Up karo.";
+      return;
+    }
+    const checkHash = await hashPassword(password, existing.salt);
+    if (checkHash !== existing.passHash) {
+      $("#authErr").textContent = "Password galat hai.";
+      return;
+    }
+    enterAuthenticatedApp({
+      uid: existing.uid,
+      name: existing.name,
+      email: existing.email,
+      photo: "",
+      provider: "local",
+    });
+    toast(`Welcome back, ${existing.name}!`);
+  }
+});
+
+$("#googleAuthBtn").onclick = async () => {
+  $("#authErr").textContent = "";
+  if (firebaseAuth) {
+    try {
+      const provider = new window.firebase.auth.GoogleAuthProvider();
+      const res = await firebaseAuth.signInWithPopup(provider);
+      const u = res.user;
+      enterAuthenticatedApp({
+        uid: u.uid,
+        name: u.displayName || "Google User",
+        email: u.email || "",
+        photo: u.photoURL || "",
+        provider: "google",
+      });
+      return;
+    } catch (err) {
+      $("#authErr").textContent = err.message || "Google Sign-In cancelled.";
+      return;
+    }
+  }
+  $("#authErr").textContent =
+    "Live Google Sign-In ke liye auth-config.js mein apna Firebase Web Config add karo (ya abhi Email Sign Up / Guest use karo).";
+};
+
+$("#guestAuthBtn").onclick = () => {
+  enterAuthenticatedApp({
+    uid: "guest",
+    name: "Guest",
+    email: "",
+    photo: "",
+    provider: "guest",
+  });
+};
+
+$("#userChip").onclick = () => setTab("set");
+
+$("#logoutBtn").onclick = async () => {
+  if (firebaseAuth) {
+    try {
+      await firebaseAuth.signOut();
+    } catch (e) {}
+  }
+  showAuthGate();
+  toast("Signed out");
+};
+
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 
 systemTheme.addEventListener?.("change", () => {
@@ -1354,11 +2543,49 @@ systemTheme.addEventListener?.("change", () => {
   }
 });
 
-theme();
-runRec();
-render();
+async function bootstrap() {
+  $d.body.classList.add("auth-locked");
+  theme();
+  setAuthMode("login");
+  firebaseAuth = await initFirebaseIfConfigured();
+
+  let savedSession = null;
+  try {
+    savedSession = JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || "null");
+  } catch (e) {}
+
+  if (firebaseAuth) {
+    firebaseAuth.onAuthStateChanged((fbUser) => {
+      if (fbUser) {
+        enterAuthenticatedApp({
+          uid: fbUser.uid,
+          name: fbUser.displayName || fbUser.email?.split("@")[0] || "User",
+          email: fbUser.email || "",
+          photo: fbUser.photoURL || "",
+          provider: fbUser.providerData?.some((p) => p.providerId === "google.com")
+            ? "google"
+            : "firebase",
+        });
+      } else if (savedSession?.provider === "guest") {
+        enterAuthenticatedApp(savedSession);
+      } else {
+        showAuthGate();
+      }
+    });
+    return;
+  }
+
+  if (savedSession && savedSession.uid) {
+    enterAuthenticatedApp(savedSession);
+  } else {
+    showAuthGate();
+  }
+}
+
+bootstrap();
+
 addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
+  if (!document.hidden && currentUser) {
     runRec();
     render();
   }
