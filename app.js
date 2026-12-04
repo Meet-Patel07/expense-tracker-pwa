@@ -42,7 +42,9 @@ let pinBuffer = "";
 let pinFirstEntry = "";
 let firebaseAuth = null;
 let firestoreDb = null;
-let firestoreUnsub = null;
+let firestoreUnsubs = [];
+let firestorePersistenceTried = false;
+let cloudShadow = null;
 let cloudSyncTimer = null;
 let applyingRemote = false;
 let syncState = "local";
@@ -3194,7 +3196,122 @@ async function initFirebaseIfConfigured() {
   }
 }
 
-// ---- Cloud Sync (Firebase Firestore) ----
+// ---- Cloud Sync (Firebase Firestore Subcollections) ----
+const SUBCOLS = [
+  ["cats", "categories"],
+  ["tx", "transactions"],
+  ["goals", "goals"],
+  ["udhar", "udhar"],
+];
+
+function sanitizeDocForCloud(key, item, ts) {
+  if (key === "cats") {
+    return {
+      id: String(item.id),
+      name: String(item.name || "Other").slice(0, 80),
+      icon: String(item.icon || "📦").slice(0, 16),
+      type: item.type === "inc" ? "inc" : "exp",
+      budget: Math.max(0, Number(item.budget) || 0),
+      color: String(item.color || "#64748b").slice(0, 16),
+      updatedAt: ts,
+    };
+  }
+  if (key === "tx") {
+    return {
+      id: String(item.id),
+      type: ["exp", "inc", "xfer"].includes(item.type) ? item.type : "exp",
+      amt: Math.max(0.01, Math.round((Number(item.amt) || 0) * 100) / 100),
+      date: String(item.date || ymd(new Date())).slice(0, 10),
+      wallet: WALLETS.some((w) => w.id === item.wallet) ? item.wallet : "upi",
+      ts: Math.max(0, Number(item.ts) || 0),
+      cat: String(item.cat || "").slice(0, 64),
+      toWallet:
+        item.type === "xfer" && WALLETS.some((w) => w.id === item.toWallet)
+          ? item.toWallet
+          : "",
+      note: String(item.note || "").slice(0, 300),
+      rep: ["", "daily", "weekly", "monthly", "yearly"].includes(item.rep)
+        ? item.rep
+        : "",
+      nxt: String(item.nxt || "").slice(0, 16),
+      rday: Math.min(31, Math.max(0, Number(item.rday) || 0)),
+      prevRep: String(item.prevRep || "").slice(0, 16),
+      updatedAt: ts,
+    };
+  }
+  if (key === "goals") {
+    const createdAt = Math.max(0, Number(item.createdAt) || ts);
+    if (!item.createdAt) item.createdAt = createdAt;
+    return {
+      id: String(item.id),
+      name: String(item.name || "Goal").slice(0, 100),
+      icon: String(item.icon || "🎯").slice(0, 16),
+      target: Math.max(1, Number(item.target) || 1),
+      saved: Math.max(0, Number(item.saved) || 0),
+      createdAt,
+      updatedAt: ts,
+    };
+  }
+  return {
+    id: String(item.id),
+    type: item.type === "pay" ? "pay" : "rec",
+    person: String(item.person || "Friend").slice(0, 100),
+    amt: Math.max(0.01, Math.round((Number(item.amt) || 0) * 100) / 100),
+    date: String(item.date || ymd(new Date())).slice(0, 10),
+    note: String(item.note || "").slice(0, 300),
+    settled: Boolean(item.settled),
+    settledAt: Math.max(0, Number(item.settledAt) || 0),
+    updatedAt: ts,
+  };
+}
+
+function sanitizeCfgForCloud(cfg) {
+  const c = cfg || {};
+  const wo = c.walletOpening || {};
+  return {
+    theme: String(c.theme || "auto").slice(0, 16),
+    cur: String(c.cur || "₹").slice(0, 5),
+    budget: Math.max(0, Number(c.budget) || 0),
+    lastTab: String(c.lastTab || "home").slice(0, 16),
+    noSpendDays: Array.isArray(c.noSpendDays) ? c.noSpendDays.slice(-3660) : [],
+    privacy: Boolean(c.privacy),
+    reminder9pm: Boolean(c.reminder9pm),
+    presets: Array.isArray(c.presets) ? c.presets.slice(0, 50) : null,
+    walletOpening: {
+      upi: Number(wo.upi) || 0,
+      cash: Number(wo.cash) || 0,
+      card: Number(wo.card) || 0,
+    },
+    pinHash: String(c.pinHash || "").slice(0, 128),
+    lang: String(c.lang || "en").slice(0, 16),
+    pdfScope: String(c.pdfScope || "all").slice(0, 16),
+  };
+}
+
+function stripTsForCompare(doc) {
+  const copy = { ...doc };
+  delete copy.updatedAt;
+  return JSON.stringify(copy);
+}
+
+function captureCloudShadow() {
+  const shadow = {
+    cats: new Map(),
+    tx: new Map(),
+    goals: new Map(),
+    udhar: new Map(),
+    cfg: JSON.stringify(sanitizeCfgForCloud(S.cfg)),
+  };
+  SUBCOLS.forEach(([key]) => {
+    (S[key] || []).forEach((item) => {
+      if (item && item.id) {
+        shadow[key].set(item.id, stripTsForCompare(sanitizeDocForCloud(key, item, 0)));
+      }
+    });
+  });
+  cloudShadow = shadow;
+}
+
 async function ensureFirestore() {
   if (!firebaseAuth || !hasFirebaseConfig()) return null;
   try {
@@ -3203,7 +3320,12 @@ async function ensureFirestore() {
         "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js",
       );
     }
-    return window.firebase.firestore();
+    const db = window.firebase.firestore();
+    if (!firestorePersistenceTried) {
+      firestorePersistenceTried = true;
+      db.enablePersistence?.({ synchronizeTabs: true }).catch(() => {});
+    }
+    return db;
   } catch (e) {
     console.warn("Firestore unavailable:", e);
     return null;
@@ -3211,12 +3333,13 @@ async function ensureFirestore() {
 }
 
 function stopFirestoreSync() {
-  if (firestoreUnsub) {
+  while (firestoreUnsubs.length) {
+    const unsub = firestoreUnsubs.pop();
     try {
-      firestoreUnsub();
+      unsub();
     } catch (e) {}
-    firestoreUnsub = null;
   }
+  cloudShadow = null;
   clearTimeout(cloudSyncTimer);
   syncState = "local";
   updateSyncUI();
@@ -3239,7 +3362,15 @@ function scheduleCloudPush() {
   clearTimeout(cloudSyncTimer);
   cloudSyncTimer = setTimeout(() => {
     pushCloudState();
-  }, 600);
+  }, 550);
+}
+
+async function commitBatchedOps(db, ops) {
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = db.batch();
+    ops.slice(i, i + 400).forEach((fn) => fn(batch));
+    await batch.commit();
+  }
 }
 
 async function pushCloudState(manual = false) {
@@ -3258,34 +3389,76 @@ async function pushCloudState(manual = false) {
   try {
     syncState = "syncing";
     updateSyncUI();
-    await firestoreDb
-      .collection("users")
-      .doc(currentUser.uid)
-      .set(
-        {
-          cats: S.cats,
-          tx: S.tx,
-          goals: S.goals,
-          udhar: S.udhar,
-          cfg: S.cfg,
-          updatedAt: S.updatedAt || Date.now(),
-        },
-        { merge: true },
+    const userRef = firestoreDb.collection("users").doc(currentUser.uid);
+    const ts = S.updatedAt || Date.now();
+    const prev = cloudShadow;
+    const ops = [];
+
+    SUBCOLS.forEach(([key, colName]) => {
+      const colRef = userRef.collection(colName);
+      const currentIds = new Set();
+      (S[key] || []).forEach((item) => {
+        if (!item || !item.id) return;
+        currentIds.add(item.id);
+        const docData = sanitizeDocForCloud(key, item, ts);
+        const sig = stripTsForCompare(docData);
+        if (!prev || prev[key].get(item.id) !== sig) {
+          ops.push((b) => b.set(colRef.doc(item.id), docData));
+        }
+      });
+      if (prev) {
+        prev[key].forEach((_, oldId) => {
+          if (!currentIds.has(oldId)) {
+            ops.push((b) => b.delete(colRef.doc(oldId)));
+          }
+        });
+      }
+    });
+
+    const cleanCfg = sanitizeCfgForCloud(S.cfg);
+    const cfgSig = JSON.stringify(cleanCfg);
+    if (!prev || prev.cfg !== cfgSig || ops.length > 0 || manual) {
+      ops.push((b) =>
+        b.set(userRef, {
+          schemaVersion: 2,
+          cfg: cleanCfg,
+          updatedAt: ts,
+        }),
       );
+    }
+
+    if (ops.length) {
+      await commitBatchedOps(firestoreDb, ops);
+    }
+    captureCloudShadow();
     syncState = "synced";
     updateSyncUI();
-    if (manual) toast("☁️ Synced with cloud!");
+    if (manual) toast("☁️ Synced with Firestore DB!");
   } catch (err) {
     console.warn("Firestore push error:", err);
-    syncState =
-      err?.code === "permission-denied" || err?.code === "not-found"
-        ? "setup"
-        : navigator.onLine
-          ? "setup"
-          : "offline";
+    syncState = navigator.onLine ? "setup" : "offline";
     updateSyncUI();
-    if (manual) toast("⚠️ Cloud sync failed — check Firestore setup");
+    if (manual) toast("⚠️ Cloud sync failed — check Firestore rules");
   }
+}
+
+function applyRemoteCollections(remoteData) {
+  applyingRemote = true;
+  SUBCOLS.forEach(([key]) => {
+    if (Array.isArray(remoteData[key])) S[key] = remoteData[key];
+  });
+  if (remoteData.cfg) S.cfg = Object.assign(S.cfg, remoteData.cfg);
+  S.updatedAt = Number(remoteData.updatedAt || Date.now());
+  ensureDefaultState();
+  ensureIncomeCategories();
+  ensureDefaultPresets();
+  const repaired = repairOrphanedCategories();
+  captureCloudShadow();
+  save(!repaired);
+  applyingRemote = false;
+  applyPrivacy();
+  theme();
+  render();
 }
 
 async function startFirestoreSync() {
@@ -3309,70 +3482,126 @@ async function startFirestoreSync() {
     updateSyncUI();
     return;
   }
-  const ref = firestoreDb.collection("users").doc(currentUser.uid);
+  const userRef = firestoreDb.collection("users").doc(currentUser.uid);
   try {
     syncState = "syncing";
     updateSyncUI();
-    const snapDoc = await ref.get();
-    if (snapDoc.exists) {
-      const remote = snapDoc.data();
-      const rTs = Number(remote.updatedAt || 0);
+
+    const [rootSnap, ...subSnaps] = await Promise.all([
+      userRef.get(),
+      ...SUBCOLS.map(([, colName]) => userRef.collection(colName).get()),
+    ]);
+
+    const remoteSubs = {};
+    let hasSubDocs = false;
+    SUBCOLS.forEach(([key], idx) => {
+      const docs = subSnaps[idx].docs.map((d) => d.data());
+      remoteSubs[key] = docs;
+      if (docs.length) hasSubDocs = true;
+    });
+
+    if (rootSnap.exists) {
+      const rootData = rootSnap.data();
+      const rTs = Number(rootData.updatedAt || 0);
       const lTs = Number(S.updatedAt || 0);
-      if (rTs > lTs || (!S.tx.length && Array.isArray(remote.tx) && remote.tx.length)) {
-        applyingRemote = true;
-        if (Array.isArray(remote.cats)) S.cats = remote.cats;
-        if (Array.isArray(remote.tx)) S.tx = remote.tx;
-        if (Array.isArray(remote.goals)) S.goals = remote.goals;
-        if (Array.isArray(remote.udhar)) S.udhar = remote.udhar;
-        if (remote.cfg) S.cfg = Object.assign(S.cfg, remote.cfg);
-        S.updatedAt = rTs;
-        ensureDefaultState();
-        ensureIncomeCategories();
-        ensureDefaultPresets();
-        const repaired = repairOrphanedCategories();
-        save(!repaired);
-        applyingRemote = false;
-        applyPrivacy();
-        theme();
-        render();
-      } else if (lTs > rTs) {
+
+      // Migrate legacy v1 single-document arrays into subcollections seamlessly
+      if (
+        !hasSubDocs &&
+        rootData.schemaVersion !== 2 &&
+        (Array.isArray(rootData.tx) || Array.isArray(rootData.cats))
+      ) {
+        if (rTs > lTs || !S.tx.length) {
+          applyRemoteCollections({
+            cats: rootData.cats || [],
+            tx: rootData.tx || [],
+            goals: rootData.goals || [],
+            udhar: rootData.udhar || [],
+            cfg: rootData.cfg,
+            updatedAt: rTs || Date.now(),
+          });
+        }
+        cloudShadow = null;
         await pushCloudState();
+      } else if (hasSubDocs && (rTs > lTs || (!S.tx.length && remoteSubs.tx.length))) {
+        applyRemoteCollections({
+          ...remoteSubs,
+          cfg: rootData.cfg,
+          updatedAt: rTs,
+        });
+      } else if (lTs > rTs || !hasSubDocs) {
+        await pushCloudState();
+      } else {
+        captureCloudShadow();
       }
     } else {
       await pushCloudState();
     }
 
-    firestoreUnsub = ref.onSnapshot(
-      (docSnap) => {
-        if (!docSnap.exists) return;
-        const remote = docSnap.data();
-        const rTs = Number(remote.updatedAt || 0);
-        if (rTs > Number(S.updatedAt || 0)) {
-          applyingRemote = true;
-          if (Array.isArray(remote.cats)) S.cats = remote.cats;
-          if (Array.isArray(remote.tx)) S.tx = remote.tx;
-          if (Array.isArray(remote.goals)) S.goals = remote.goals;
-          if (Array.isArray(remote.udhar)) S.udhar = remote.udhar;
-          if (remote.cfg) S.cfg = Object.assign(S.cfg, remote.cfg);
-          S.updatedAt = rTs;
-          ensureDefaultState();
-          ensureIncomeCategories();
-          ensureDefaultPresets();
-          const repairedSnap = repairOrphanedCategories();
-          save(!repairedSnap);
-          applyingRemote = false;
-          applyPrivacy();
-          theme();
-          render();
-        }
-        syncState = "synced";
-        updateSyncUI();
-      },
-      () => {
-        syncState = "setup";
-        updateSyncUI();
-      },
+    // Real-time listeners for root settings + each subcollection
+    firestoreUnsubs.push(
+      userRef.onSnapshot(
+        (docSnap) => {
+          if (!docSnap.exists || docSnap.metadata?.hasPendingWrites) return;
+          const d = docSnap.data();
+          const rTs = Number(d.updatedAt || 0);
+          if (rTs > Number(S.updatedAt || 0) && d.cfg) {
+            applyingRemote = true;
+            S.cfg = Object.assign(S.cfg, d.cfg);
+            S.updatedAt = rTs;
+            captureCloudShadow();
+            save(true);
+            applyingRemote = false;
+            applyPrivacy();
+            theme();
+            render();
+          }
+          syncState = "synced";
+          updateSyncUI();
+        },
+        () => {
+          syncState = "setup";
+          updateSyncUI();
+        },
+      ),
     );
+
+    SUBCOLS.forEach(([key, colName]) => {
+      firestoreUnsubs.push(
+        userRef.collection(colName).onSnapshot(
+          (qSnap) => {
+            if (qSnap.metadata?.hasPendingWrites) return;
+            const docs = qSnap.docs.map((d) => d.data());
+            const nextMap = new Map(
+              docs.map((item) => [item.id, stripTsForCompare(sanitizeDocForCloud(key, item, 0))]),
+            );
+            const curMap = cloudShadow?.[key];
+            const changed =
+              !curMap ||
+              curMap.size !== nextMap.size ||
+              [...nextMap.entries()].some(([id, sig]) => curMap.get(id) !== sig);
+            if (changed) {
+              applyingRemote = true;
+              S[key] = docs;
+              ensureDefaultState();
+              if (key === "cats") ensureIncomeCategories();
+              const repaired = repairOrphanedCategories();
+              captureCloudShadow();
+              save(!repaired);
+              applyingRemote = false;
+              render();
+            }
+            syncState = "synced";
+            updateSyncUI();
+          },
+          () => {
+            syncState = "setup";
+            updateSyncUI();
+          },
+        ),
+      );
+    });
+
     syncState = "synced";
     updateSyncUI();
   } catch (err) {

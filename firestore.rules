@@ -1,0 +1,345 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (matches Firebase Auth UID)
+    // Fields:
+    //   - schemaVersion: int (optional, 1 or 2; cannot downgrade from 2 to 1)
+    //   - updatedAt: number (required, >= 0) - epoch ms timestamp of last sync
+    //   - cfg: map (required) - user preferences & settings:
+    //       - theme: string (optional, <= 16 chars)
+    //       - cur: string (optional, <= 5 chars)
+    //       - budget: number (optional, >= 0)
+    //       - lastTab: string (optional, <= 16 chars)
+    //       - noSpendDays: list (optional, <= 3660 items)
+    //       - privacy: bool (optional)
+    //       - reminder9pm: bool (optional)
+    //       - presets: list or null (optional, <= 50 items)
+    //       - walletOpening: map (optional, keys in ['upi', 'cash', 'card'], numbers)
+    //       - pinHash: string (optional, <= 128 chars)
+    //       - lang: string (optional, <= 16 chars)
+    //       - pdfScope: string (optional, <= 16 chars)
+    //   - Legacy v1 fallback fields (allowed ONLY when schemaVersion is absent or 1):
+    //       - cats: list (optional, <= 200 items)
+    //       - tx: list (optional, <= 5000 items)
+    //       - goals: list (optional, <= 100 items)
+    //       - udhar: list (optional, <= 1000 items)
+    //
+    // Subcollection: users/{userId}/categories
+    // Document ID: {catId}
+    // Fields:
+    //   - id: string (required, immutable, == catId, 1..128 chars)
+    //   - name: string (required, 1..80 chars)
+    //   - icon: string (required, <= 16 chars)
+    //   - type: string (required, 'exp' or 'inc')
+    //   - budget: number (required, >= 0)
+    //   - color: string (required, <= 16 chars)
+    //   - updatedAt: number (optional, >= 0)
+    //
+    // Subcollection: users/{userId}/transactions
+    // Document ID: {txId}
+    // Fields:
+    //   - id: string (required, immutable, == txId, 1..128 chars)
+    //   - type: string (required, 'exp', 'inc', or 'xfer')
+    //   - amt: number (required, > 0)
+    //   - date: string (required, length 10, YYYY-MM-DD)
+    //   - wallet: string (required, 'upi', 'cash', or 'card')
+    //   - ts: number (optional, >= 0)
+    //   - cat: string (optional, <= 64 chars)
+    //   - toWallet: string (optional, in ['', 'upi', 'cash', 'card'])
+    //   - note: string (optional, <= 300 chars)
+    //   - rep: string (optional, in ['', 'daily', 'weekly', 'monthly', 'yearly'])
+    //   - nxt: string (optional, <= 16 chars)
+    //   - rday: number (optional, >= 0 && <= 31)
+    //   - prevRep: string (optional, <= 16 chars)
+    //   - updatedAt: number (optional, >= 0)
+    //
+    // Subcollection: users/{userId}/goals
+    // Document ID: {goalId}
+    // Fields:
+    //   - id: string (required, immutable, == goalId, 1..128 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - target: number (required, > 0)
+    //   - saved: number (required, >= 0)
+    //   - icon: string (optional, <= 16 chars)
+    //   - createdAt: number (optional, immutable once set, >= 0)
+    //   - updatedAt: number (optional, >= 0)
+    //
+    // Subcollection: users/{userId}/udhar
+    // Document ID: {udharId}
+    // Fields:
+    //   - id: string (required, immutable, == udharId, 1..128 chars)
+    //   - type: string (required, 'rec' or 'pay')
+    //   - person: string (required, 1..100 chars)
+    //   - amt: number (required, > 0)
+    //   - date: string (required, length 10, YYYY-MM-DD)
+    //   - note: string (optional, <= 300 chars)
+    //   - settled: bool (optional)
+    //   - settledAt: number (optional, >= 0)
+    //   - updatedAt: number (optional, >= 0)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path's userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID field (if present) matches auth UID on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify UID field (if present) is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the resulting document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Ensure specified fields are unchanged on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate required string length
+    function validStringLength(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate optional string field on a map
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || validStringLength(data[field], minLen, maxLen);
+    }
+
+    // Validate optional non-negative number field on a map
+    function isValidOptionalNonNegNumber(data, field) {
+      return !(field in data) || (data[field] is number && data[field] >= 0);
+    }
+
+    // Validate YYYY-MM-DD date string (exact length 10 + digit format)
+    function isValidYmdDate(dateStr) {
+      return dateStr is string &&
+        dateStr.size() == 10 &&
+        dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // Validate a list with maximum size
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // Validate walletOpening map inside user cfg
+    function isValidWalletOpening(wo) {
+      return wo is map &&
+        wo.keys().hasOnly(['upi', 'cash', 'card']) &&
+        (!('upi' in wo) || wo.upi is number) &&
+        (!('cash' in wo) || wo.cash is number) &&
+        (!('card' in wo) || wo.card is number);
+    }
+
+    // Validate user settings map (cfg)
+    function isValidCfg(cfg) {
+      return cfg is map &&
+        cfg.keys().hasOnly([
+          'theme', 'cur', 'budget', 'lastTab', 'noSpendDays',
+          'privacy', 'reminder9pm', 'presets', 'walletOpening',
+          'pinHash', 'lang', 'pdfScope'
+        ]) &&
+        isValidOptionalString(cfg, 'theme', 0, 16) &&
+        isValidOptionalString(cfg, 'cur', 0, 5) &&
+        isValidOptionalNonNegNumber(cfg, 'budget') &&
+        isValidOptionalString(cfg, 'lastTab', 0, 16) &&
+        (!('noSpendDays' in cfg) || isValidList(cfg.noSpendDays, 3660)) &&
+        (!('privacy' in cfg) || cfg.privacy is bool) &&
+        (!('reminder9pm' in cfg) || cfg.reminder9pm is bool) &&
+        (!('presets' in cfg) || cfg.presets == null || isValidList(cfg.presets, 50)) &&
+        (!('walletOpening' in cfg) || isValidWalletOpening(cfg.walletOpening)) &&
+        isValidOptionalString(cfg, 'pinHash', 0, 128) &&
+        isValidOptionalString(cfg, 'lang', 0, 16) &&
+        isValidOptionalString(cfg, 'pdfScope', 0, 16);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUserDoc(data) {
+      let isV2 = ('schemaVersion' in data) && data.schemaVersion == 2;
+      let validVersion = !('schemaVersion' in data) ||
+        (data.schemaVersion is int && data.schemaVersion in [1, 2]);
+      let validLegacy = isV2
+        ? !data.keys().hasAny(['cats', 'tx', 'goals', 'udhar'])
+        : (
+            (!('cats' in data) || isValidList(data.cats, 200)) &&
+            (!('tx' in data) || isValidList(data.tx, 5000)) &&
+            (!('goals' in data) || isValidList(data.goals, 100)) &&
+            (!('udhar' in data) || isValidList(data.udhar, 1000))
+          );
+
+      return hasOnlyAllowedFields([
+          'schemaVersion', 'updatedAt', 'cfg',
+          'cats', 'tx', 'goals', 'udhar'
+        ]) &&
+        hasRequiredFields(['updatedAt', 'cfg']) &&
+        validVersion &&
+        data.updatedAt is number && data.updatedAt >= 0 &&
+        isValidCfg(data.cfg) &&
+        validLegacy;
+    }
+
+    function isValidCategory(data, catId) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'icon', 'type', 'budget', 'color', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'name', 'icon', 'type', 'budget', 'color']) &&
+        validStringLength(data.id, 1, 128) &&
+        data.id == catId &&
+        validStringLength(data.name, 1, 80) &&
+        validStringLength(data.icon, 0, 16) &&
+        data.type is string && data.type in ['exp', 'inc'] &&
+        data.budget is number && data.budget >= 0 &&
+        validStringLength(data.color, 0, 16) &&
+        isValidOptionalNonNegNumber(data, 'updatedAt');
+    }
+
+    function isValidTransaction(data, txId) {
+      return hasOnlyAllowedFields([
+          'id', 'type', 'amt', 'date', 'wallet',
+          'ts', 'cat', 'toWallet', 'note', 'rep', 'nxt', 'rday', 'prevRep', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'type', 'amt', 'date', 'wallet']) &&
+        validStringLength(data.id, 1, 128) &&
+        data.id == txId &&
+        data.type is string && data.type in ['exp', 'inc', 'xfer'] &&
+        data.amt is number && data.amt > 0 &&
+        isValidYmdDate(data.date) &&
+        data.wallet is string && data.wallet in ['upi', 'cash', 'card'] &&
+        isValidOptionalNonNegNumber(data, 'ts') &&
+        isValidOptionalString(data, 'cat', 0, 64) &&
+        (!('toWallet' in data) || (data.toWallet is string && data.toWallet in ['', 'upi', 'cash', 'card'])) &&
+        isValidOptionalString(data, 'note', 0, 300) &&
+        (!('rep' in data) || (data.rep is string && data.rep in ['', 'daily', 'weekly', 'monthly', 'yearly'])) &&
+        isValidOptionalString(data, 'nxt', 0, 16) &&
+        (!('rday' in data) || (data.rday is number && data.rday >= 0 && data.rday <= 31)) &&
+        isValidOptionalString(data, 'prevRep', 0, 16) &&
+        isValidOptionalNonNegNumber(data, 'updatedAt');
+    }
+
+    function isValidGoal(data, goalId) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'target', 'saved', 'icon', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'name', 'target', 'saved']) &&
+        validStringLength(data.id, 1, 128) &&
+        data.id == goalId &&
+        validStringLength(data.name, 1, 100) &&
+        data.target is number && data.target > 0 &&
+        data.saved is number && data.saved >= 0 &&
+        isValidOptionalString(data, 'icon', 0, 16) &&
+        isValidOptionalNonNegNumber(data, 'createdAt') &&
+        isValidOptionalNonNegNumber(data, 'updatedAt');
+    }
+
+    function isValidUdhar(data, udharId) {
+      return hasOnlyAllowedFields([
+          'id', 'type', 'person', 'amt', 'date',
+          'note', 'settled', 'settledAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'type', 'person', 'amt', 'date']) &&
+        validStringLength(data.id, 1, 128) &&
+        data.id == udharId &&
+        data.type is string && data.type in ['rec', 'pay'] &&
+        validStringLength(data.person, 1, 100) &&
+        data.amt is number && data.amt > 0 &&
+        isValidYmdDate(data.date) &&
+        isValidOptionalString(data, 'note', 0, 300) &&
+        (!('settled' in data) || data.settled is bool) &&
+        isValidOptionalNonNegNumber(data, 'settledAt') &&
+        isValidOptionalNonNegNumber(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUserDoc(request.resource.data);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidUserDoc(request.resource.data) &&
+        (!('schemaVersion' in resource.data) || resource.data.schemaVersion != 2 ||
+          (('schemaVersion' in request.resource.data) && request.resource.data.schemaVersion == 2));
+
+      match /categories/{catId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidCategory(request.resource.data, catId);
+        allow update: if isOwner(userId) &&
+          areImmutableFieldsUnchanged(['id']) &&
+          isValidCategory(request.resource.data, catId);
+      }
+
+      match /transactions/{txId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidTransaction(request.resource.data, txId);
+        allow update: if isOwner(userId) &&
+          areImmutableFieldsUnchanged(['id']) &&
+          isValidTransaction(request.resource.data, txId);
+      }
+
+      match /goals/{goalId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidGoal(request.resource.data, goalId);
+        allow update: if isOwner(userId) &&
+          areImmutableFieldsUnchanged(['id']) &&
+          (!('createdAt' in resource.data) || areImmutableFieldsUnchanged(['createdAt'])) &&
+          isValidGoal(request.resource.data, goalId);
+      }
+
+      match /udhar/{udharId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidUdhar(request.resource.data, udharId);
+        allow update: if isOwner(userId) &&
+          areImmutableFieldsUnchanged(['id']) &&
+          isValidUdhar(request.resource.data, udharId);
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -38,9 +38,22 @@ Live Demo: https://lifeexpense-tracker.netlify.app/
 
 - **HTML5 / CSS3 / Vanilla JavaScript**
 - **Web Storage API (`localStorage`) + Web Crypto API**
-- **Firebase Auth & Firestore** *(optional cloud sync via `auth-config.js`)*
+- **Firebase Auth & Cloud Firestore** *(subcollection-based Cloud DB with offline persistence + `firestore.rules`)*
 - **jsPDF** *(PDF statement export)*
 - **Service Worker + Web App Manifest**
+
+---
+
+## 🔥 Firebase Firestore Cloud Database Setup
+
+1. Open [Firebase Console](https://console.firebase.google.com/) and select your project (`expense-tracker-pwa-91a3f`).
+2. Go to **Build → Firestore Database → Create database** (Production mode, region `asia-south1`).
+3. Open **Firestore → Rules**, paste the contents of `firestore.rules`, and click **Publish**.
+4. Data is stored under `/users/{uid}` with subcollections:
+   - `categories`
+   - `transactions`
+   - `goals`
+   - `udhar`
 
 ---
 
@@ -57,6 +70,7 @@ expense-tracker-pwa/
 ├── styles.css
 ├── app.js
 ├── auth-config.js
+├── firestore.rules
 ├── sw.js
 ├── manifest.webmanifest
 └── README.md

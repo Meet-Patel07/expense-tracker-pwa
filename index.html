@@ -483,12 +483,12 @@
             <button id="syncNowBtn" type="button" class="sync-now-btn">↻ Sync now</button>
           </div>
           <details class="google-setup-help" id="firestoreSetupHelp" hidden>
-            <summary>☁️ Enable Cross-Device Firestore Sync</summary>
+            <summary>☁️ Enable Cross-Device Firestore Database</summary>
             <p class="sub">
-              Phone aur laptop sync karne ke liye Firebase Console →
-              <b>Firestore Database → Create database</b> enable karo aur rule
-              daalo: <code>allow read, write: if request.auth != null && request.auth.uid == userId;</code>
-              path <code>/users/{userId}</code> par.
+              Phone aur laptop par real-time subcollection DB sync on karne ke liye
+              Firebase Console → <b>Firestore Database → Create database</b> enable
+              karo aur repo mein bani <code>firestore.rules</code> file Firestore
+              Rules tab mein publish kar do.
             </p>
           </details>
           <details class="google-setup-help" id="googleSetupHelp">
