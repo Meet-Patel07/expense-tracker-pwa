@@ -30,6 +30,33 @@
       </div>
     </div>
 
+    <div id="pinLock" class="pin-lock" hidden>
+      <div class="pin-card">
+        <div class="loader-logo">🔒</div>
+        <h2 id="pinTitle">Enter 4-Digit PIN</h2>
+        <p class="sub" id="pinSub">Unlock your expense tracker</p>
+        <div class="pin-dots" id="pinDots">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <p class="err" id="pinErr"></p>
+        <div class="pin-pad" id="pinPad">
+          <button type="button" data-k="1">1</button>
+          <button type="button" data-k="2">2</button>
+          <button type="button" data-k="3">3</button>
+          <button type="button" data-k="4">4</button>
+          <button type="button" data-k="5">5</button>
+          <button type="button" data-k="6">6</button>
+          <button type="button" data-k="7">7</button>
+          <button type="button" data-k="8">8</button>
+          <button type="button" data-k="9">9</button>
+          <button type="button" id="pinCancelBtn" class="pin-alt" hidden>Cancel</button>
+          <button type="button" id="pinSpacer" class="pin-alt" disabled></button>
+          <button type="button" data-k="0">0</button>
+          <button type="button" data-k="back" aria-label="Backspace">⌫</button>
+        </div>
+      </div>
+    </div>
+
     <header>
       <div>
         <h1 id="ttl">Home</h1>
@@ -201,7 +228,7 @@
       </section>
       <section id="t-tx" hidden>
         <div class="fl">
-          <input id="q" type="search" placeholder="Search transactions..." />
+          <input id="q" type="search" placeholder="Search..." />
 
           <select id="fT" aria-label="Filter by type">
             <option value="all">All</option>
@@ -209,6 +236,18 @@
             <option value="inc">Income</option>
             <option value="xfer">Transfers</option>
           </select>
+
+          <button id="txSelectToggle" type="button" class="filter-toggle-btn" style="flex:none">
+            ☑ Select
+          </button>
+        </div>
+
+        <div id="txBulkBar" class="bulk-bar" hidden>
+          <span id="txBulkCount">0 selected</span>
+          <div class="bulk-actions">
+            <button id="txSelectAll" type="button">Select all</button>
+            <button id="txDeleteSel" type="button" class="danger">🗑 Delete</button>
+          </div>
         </div>
 
         <details class="filter-panel filter-details">
@@ -420,6 +459,8 @@
         </div>
         <h3>By wallet</h3>
         <div class="card" id="repWallets"></div>
+        <h3>Top spends</h3>
+        <div class="card" id="repMerchants"></div>
         <h3>Last 6 months</h3>
         <div class="card">
           <div id="trend"></div>
@@ -466,8 +507,31 @@
             <span>Currency symbol</span><input id="cur" maxlength="3" />
           </div>
           <div class="set">
+            <span>Language</span>
+            <select id="langSel">
+              <option value="en">English</option>
+              <option value="hinglish">Hinglish</option>
+              <option value="gu">ગુજરાતી</option>
+            </select>
+          </div>
+          <div class="set">
+            <span>Wallet opening balances</span>
+            <button id="openWalletBalBtn" type="button" class="toggle-pill">Set Balances</button>
+          </div>
+          <div class="set">
+            <span>App 4-digit PIN lock</span>
+            <button id="pinSetupBtn" type="button" class="toggle-pill">Set PIN</button>
+          </div>
+          <div class="set">
             <span>Daily 9 PM check-in reminder</span>
             <button id="remToggle" type="button" class="toggle-pill">Off</button>
+          </div>
+          <div class="set">
+            <span>PDF export scope</span>
+            <select id="pdfScope">
+              <option value="all">All Time</option>
+              <option value="month">Selected Month</option>
+            </select>
           </div>
           <div class="btns">
             <button id="xShare" type="button">📤 Share Summary</button
@@ -497,8 +561,8 @@
     <dialog id="dx">
       <form id="fx" method="dialog">
         <div class="seg" id="xT">
-          <button type="button" data-t="exp">Expense – ખર્ચ</button>
-          <button type="button" data-t="inc">Income – આવક</button>
+          <button type="button" data-t="exp">Expense</button>
+          <button type="button" data-t="inc">Income</button>
           <button type="button" data-t="xfer">⇄ Transfer</button>
         </div>
         <label
@@ -568,6 +632,19 @@
               <option value="yearly">Every year</option>
             </select></label
           >
+        </div>
+        <div id="xSplitBox" class="split-box">
+          <label class="split-check">
+            <input id="xSplitOn" type="checkbox" />
+            <span>🍕 Split bill with friends</span>
+          </label>
+          <div id="xSplitWrap" hidden>
+            <div class="row">
+              <label>Split among<input id="xSplitCount" type="number" min="2" max="50" value="2" /></label>
+              <label>Friend(s)<input id="xSplitWith" placeholder="Friends" /></label>
+            </div>
+            <p class="m2" id="xSplitPreview"></p>
+          </div>
         </div>
         <p class="err" id="xE"></p>
         <div class="acts">
@@ -693,6 +770,19 @@
         Stay offline as Guest
       </button>
       <p class="auth-hint" id="authProviderHint"></p>
+    </dialog>
+    <dialog id="dw">
+      <form id="fw" method="dialog">
+        <h3>🏦 Wallet Opening Balances</h3>
+        <p class="sub">Set starting balance so wallet pills match your real cash & bank.</p>
+        <label>📱 UPI / Bank<input id="wOpenUpi" type="number" step="any" placeholder="0" /></label>
+        <label>💵 Cash in hand<input id="wOpenCash" type="number" step="any" placeholder="0" /></label>
+        <label>💳 Card / Savings<input id="wOpenCard" type="number" step="any" placeholder="0" /></label>
+        <div class="acts">
+          <button value="save" class="pri">Save</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
     </dialog>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="auth-config.js"></script>

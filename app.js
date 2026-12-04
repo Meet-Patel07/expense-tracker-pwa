@@ -32,6 +32,14 @@ let planTab = "budgets";
 let selectedRepDay = null;
 let selectedHeatmapDay = null;
 let selectedRepCat = null;
+let txSelectMode = false;
+let selectedTxIds = new Set();
+let lastRenderedTxIds = [];
+let lastQuickTap = { key: "", ts: 0 };
+let pinUnlocked = false;
+let pinFlow = "unlock";
+let pinBuffer = "";
+let pinFirstEntry = "";
 let firebaseAuth = null;
 let firestoreDb = null;
 let firestoreUnsub = null;
@@ -58,10 +66,17 @@ function ensureDefaultState() {
       privacy: false,
       reminder9pm: false,
       presets: null,
+      walletOpening: { upi: 0, cash: 0, card: 0 },
+      pinHash: "",
+      lang: "en",
+      pdfScope: "all",
     },
     S.cfg,
   );
   if (!Array.isArray(S.cfg.noSpendDays)) S.cfg.noSpendDays = [];
+  if (!S.cfg.walletOpening || typeof S.cfg.walletOpening !== "object") {
+    S.cfg.walletOpening = { upi: 0, cash: 0, card: 0 };
+  }
 
   if (!S.cats.length) {
     [
@@ -352,7 +367,7 @@ $("#undo").onclick = () => {
   $("#toast").classList.remove("show");
 };
 
-function trow(t, i) {
+function trow(t, i, selectable = false) {
   const isXfer = t.type === "xfer";
   const c = isXfer
     ? { name: "Transfer", icon: "⇄", color: "#6366f1" }
@@ -361,10 +376,13 @@ function trow(t, i) {
   const wTo = isXfer ? walletInfo(t.toWallet || "cash") : null;
   const li = $d.createElement("li");
   const inc = t.type === "inc";
+  const isSel = selectable && selectedTxIds.has(t.id);
 
   li.style.setProperty("--i", Math.min(i, 8));
+  if (isSel) li.classList.add("tx-sel");
 
   li.innerHTML = `
+    ${selectable ? `<input type="checkbox" class="tx-check" aria-label="Select transaction" ${isSel ? "checked" : ""} />` : ""}
     <div class="ic" style="background:${col(c.color)}22">
       ${esc(c.icon)}
     </div>
@@ -396,72 +414,80 @@ function trow(t, i) {
   let swiping = false;
   let blockClick = false;
 
-  li.addEventListener(
-    "touchstart",
-    (ev) => {
-      if (ev.touches.length !== 1) return;
-      startX = ev.touches[0].clientX;
-      startY = ev.touches[0].clientY;
-      dx = 0;
+  if (!selectable) {
+    li.addEventListener(
+      "touchstart",
+      (ev) => {
+        if (ev.touches.length !== 1) return;
+        startX = ev.touches[0].clientX;
+        startY = ev.touches[0].clientY;
+        dx = 0;
+        swiping = false;
+      },
+      { passive: true },
+    );
+
+    li.addEventListener(
+      "touchmove",
+      (ev) => {
+        if (ev.touches.length !== 1) return;
+        const curX = ev.touches[0].clientX - startX;
+        const curY = ev.touches[0].clientY - startY;
+        if (!swiping && Math.abs(curX) > 14 && Math.abs(curX) > Math.abs(curY) * 1.4) {
+          swiping = true;
+          li.classList.add("swiping");
+        }
+        if (swiping) {
+          dx = Math.max(-110, Math.min(110, curX));
+          li.style.transform = `translateX(${dx}px)`;
+          li.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 180));
+        }
+      },
+      { passive: true },
+    );
+
+    li.addEventListener("touchend", () => {
+      li.classList.remove("swiping");
+      li.style.transform = "";
+      li.style.opacity = "";
+      if (!swiping) return;
+      if (dx <= -72) {
+        blockClick = true;
+        const sn = snap();
+        S.tx = S.tx.filter((x) => x.id !== t.id);
+        save();
+        haptic(14);
+        render();
+        toast("Deleted (swiped)", sn);
+      } else if (dx >= 72) {
+        blockClick = true;
+        const sn = snap();
+        const todayStr = ymd(new Date());
+        S.tx.push({
+          ...t,
+          id: uid(),
+          ts: Date.now(),
+          date: todayStr,
+          rep: "",
+          nxt: "",
+        });
+        if (t.type === "exp") clearNoSpendForDate(todayStr);
+        save();
+        haptic(12);
+        render();
+        toast(`Repeated ${t.note || c.name} today ✔`, sn);
+      }
       swiping = false;
-    },
-    { passive: true },
-  );
-
-  li.addEventListener(
-    "touchmove",
-    (ev) => {
-      if (ev.touches.length !== 1) return;
-      const curX = ev.touches[0].clientX - startX;
-      const curY = ev.touches[0].clientY - startY;
-      if (!swiping && Math.abs(curX) > 14 && Math.abs(curX) > Math.abs(curY) * 1.4) {
-        swiping = true;
-        li.classList.add("swiping");
-      }
-      if (swiping) {
-        dx = Math.max(-110, Math.min(110, curX));
-        li.style.transform = `translateX(${dx}px)`;
-        li.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 180));
-      }
-    },
-    { passive: true },
-  );
-
-  li.addEventListener("touchend", () => {
-    li.classList.remove("swiping");
-    li.style.transform = "";
-    li.style.opacity = "";
-    if (!swiping) return;
-    if (dx <= -72) {
-      blockClick = true;
-      const sn = snap();
-      S.tx = S.tx.filter((x) => x.id !== t.id);
-      save();
-      haptic(14);
-      render();
-      toast("Deleted (swiped)", sn);
-    } else if (dx >= 72) {
-      blockClick = true;
-      const sn = snap();
-      const todayStr = ymd(new Date());
-      S.tx.push({
-        ...t,
-        id: uid(),
-        ts: Date.now(),
-        date: todayStr,
-        rep: "",
-        nxt: "",
-      });
-      if (t.type === "exp") clearNoSpendForDate(todayStr);
-      save();
-      haptic(12);
-      render();
-      toast(`Repeated ${t.note || c.name} today ✔`, sn);
-    }
-    swiping = false;
-  });
+    });
+  }
 
   li.onclick = () => {
+    if (selectable) {
+      if (selectedTxIds.has(t.id)) selectedTxIds.delete(t.id);
+      else selectedTxIds.add(t.id);
+      rTx();
+      return;
+    }
     if (blockClick) {
       blockClick = false;
       return;
@@ -708,6 +734,39 @@ function parseMagicInput(raw) {
   const text = String(raw || "").trim();
   if (!text) return null;
 
+  const lowerFull = text.toLowerCase();
+  const isBankSms =
+    /(?:paid|debited|credited|received|sent|spent|withdrawn|a\/c|acct|rs\.?|inr|₹|via upi)/i.test(
+      text,
+    ) && text.split(/\s+/).length >= 4;
+
+  if (isBankSms) {
+    const curMatch = text.match(/(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i);
+    const numMatch =
+      curMatch || text.match(/\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,2})?)\b/);
+    const amt = numMatch
+      ? Math.round(Number(numMatch[1].replace(/,/g, "")) * 100) / 100
+      : NaN;
+    if (Number.isFinite(amt) && amt > 0) {
+      const isInc = /\b(credited|received|deposited|refund|cashback|salary)\b/i.test(
+        lowerFull,
+      );
+      const type = isInc ? "inc" : "exp";
+      let wallet = "upi";
+      if (/\b(cash|atm|withdrawn)\b/i.test(lowerFull)) wallet = "cash";
+      else if (/\b(card|visa|mastercard|rupay|debit card|credit card)\b/i.test(lowerFull))
+        wallet = "card";
+
+      const merchMatch = text.match(
+        /\b(?:to|at|for|from)\s+([A-Za-z0-9][A-Za-z0-9 &._-]{1,28}?)(?:\s+(?:via|on|using|ref|utr|upi|avl|bal)\b|[.,;]|$)/i,
+      );
+      const note = (merchMatch?.[1] || (isInc ? "Bank Credit" : "UPI Payment")).trim();
+      const catId =
+        suggestCategoryFromNote(note, type) || defaultCategoryForType(type);
+      if (catId) return { type, amt, wallet, catId, note };
+    }
+  }
+
   const tokens = text.split(/\s+/);
   let amt = NaN;
   let wallet = "upi";
@@ -716,7 +775,7 @@ function parseMagicInput(raw) {
   for (const tok of tokens) {
     const lower = tok.toLowerCase();
     if (!Number.isFinite(amt)) {
-      const candidate = parseAmount(tok);
+      const candidate = parseAmount(tok.replace(/,/g, "").replace(/^(?:rs\.?|inr|₹)/i, ""));
       if (Number.isFinite(candidate)) {
         amt = candidate;
         continue;
@@ -785,11 +844,19 @@ function renderUpcomingBills() {
 }
 
 function logQuickPreset(preset) {
+  const nowTs = Date.now();
+  const tapSig = `${preset.type}|${preset.amt}|${preset.catId}|${String(preset.note || "").trim().toLowerCase()}`;
+  if (lastQuickTap.key === tapSig && nowTs - lastQuickTap.ts < 1500) {
+    toast("Already logged just now!");
+    return;
+  }
+  lastQuickTap = { key: tapSig, ts: nowTs };
+
   const todayStr = ymd(new Date());
   const sn = snap();
   const entry = {
     id: uid(),
-    ts: Date.now(),
+    ts: nowTs,
     type: preset.type,
     amt: preset.amt,
     cat: preset.catId,
@@ -829,7 +896,12 @@ function updateFilterBadges() {
 }
 
 function walletBalances(list = S.tx) {
-  const map = { upi: 0, cash: 0, card: 0 };
+  const open = S.cfg?.walletOpening || {};
+  const map = {
+    upi: Number(open.upi) || 0,
+    cash: Number(open.cash) || 0,
+    card: Number(open.card) || 0,
+  };
   list.forEach((t) => {
     const key = WALLETS.some((w) => w.id === t.wallet) ? t.wallet : "upi";
     if (t.type === "xfer") {
@@ -849,8 +921,11 @@ function renderWalletStrip() {
   const bal = walletBalances(S.tx);
   box.innerHTML = WALLETS.map(
     (w) =>
-      `<div class="wallet-pill"><span>${w.icon} ${w.label}</span><b class="${bal[w.id] < 0 ? "danger-txt" : ""}">${money(bal[w.id])}</b></div>`,
+      `<button type="button" class="wallet-pill" title="Tap to set opening balance"><span>${w.icon} ${w.label}</span><b class="${bal[w.id] < 0 ? "danger-txt" : ""}">${money(bal[w.id])}</b></button>`,
   ).join("");
+  box.querySelectorAll(".wallet-pill").forEach((pill) => {
+    pill.onclick = openWalletBalancesModal;
+  });
 }
 
 function renderInsight(l, E) {
@@ -938,6 +1013,7 @@ function rHome() {
   const dim = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
   const pulseEl = $("#hPulse");
   if (pulseEl) {
+    const langDict = I18N[S.cfg?.lang] || I18N.en;
     if (off === 0) {
       const todaySpent = sumT(
         S.tx.filter((t) => t.date === todayStr),
@@ -949,17 +1025,17 @@ function rHome() {
         const safeDay = rem > 0 ? rem / daysLeft : 0;
         const statusCls = rem <= 0 ? "danger-txt" : todaySpent > safeDay ? "warn-txt" : "ok-txt";
         pulseEl.innerHTML =
-          `<span>Aaj spent<b>${money(todaySpent)}</b></span>` +
-          `<span>Safe / day<b class="${statusCls}">${rem > 0 ? money(safeDay) : money(0)}</b></span>`;
+          `<span>${esc(langDict.todaySpent)}<b>${money(todaySpent)}</b></span>` +
+          `<span>${esc(langDict.safeDay)}<b class="${statusCls}">${rem > 0 ? money(safeDay) : money(0)}</b></span>`;
       } else {
         const avg = E / Math.max(1, now.getDate());
         pulseEl.innerHTML =
-          `<span>Aaj spent<b>${money(todaySpent)}</b></span>` +
-          `<span>Avg / day<b>${money(avg)}</b></span>`;
+          `<span>${esc(langDict.todaySpent)}<b>${money(todaySpent)}</b></span>` +
+          `<span>${esc(langDict.avgDay)}<b>${money(avg)}</b></span>`;
       }
     } else {
       pulseEl.innerHTML =
-        `<span>Avg / day<b>${money(E / dim)}</b></span>` +
+        `<span>${esc(langDict.avgDay)}<b>${money(E / dim)}</b></span>` +
         `<span>Entries<b>${l.length}</b></span>`;
     }
   }
@@ -1080,6 +1156,22 @@ function rTx() {
   });
 
   rows = sortTransactions(rows, sort);
+  lastRenderedTxIds = rows.map((t) => t.id);
+
+  const selToggle = $("#txSelectToggle");
+  const bulkBar = $("#txBulkBar");
+  if (selToggle) {
+    selToggle.textContent = txSelectMode ? "Done" : "☑ Select";
+    selToggle.classList.toggle("pri", txSelectMode);
+  }
+  if (bulkBar) {
+    bulkBar.hidden = !txSelectMode;
+    const validSelected = [...selectedTxIds].filter((id) =>
+      lastRenderedTxIds.includes(id),
+    );
+    $("#txBulkCount").textContent = `${validSelected.length} selected`;
+    $("#txDeleteSel").disabled = validSelected.length === 0;
+  }
 
   const box = $("#txl");
   box.innerHTML = "";
@@ -1088,7 +1180,7 @@ function rTx() {
     const ul = document.createElement("ul");
     ul.className = "list";
 
-    rows.forEach((t, i) => ul.append(trow(t, i)));
+    rows.forEach((t, i) => ul.append(trow(t, i, txSelectMode)));
     box.append(ul);
   } else {
     const groups = {};
@@ -1116,7 +1208,7 @@ function rTx() {
         const ul = document.createElement("ul");
         ul.className = "list";
 
-        dayRows.forEach((t, i) => ul.append(trow(t, i)));
+        dayRows.forEach((t, i) => ul.append(trow(t, i, txSelectMode)));
         box.append(ul);
       });
   }
@@ -1587,6 +1679,33 @@ function rRep() {
       }).join("")
     : '<p class="empty">No wallet spending this month.</p>';
 
+  // Top Spends / Merchants breakdown
+  const merchBox = $("#repMerchants");
+  if (merchBox) {
+    const mMap = new Map();
+    l.filter((t) => t.type === "exp").forEach((t) => {
+      const c = cat(t.cat);
+      const cleaned = (t.note || "").replace(/\s*\(1\/\d+ split\)$/i, "").trim();
+      const label = cleaned || c.name;
+      const key = label.toLowerCase();
+      const cur = mMap.get(key) || { label, icon: c.icon, total: 0, count: 0 };
+      cur.total += t.amt;
+      cur.count += 1;
+      mMap.set(key, cur);
+    });
+    const topMerch = [...mMap.values()]
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+    merchBox.innerHTML = topMerch.length
+      ? topMerch
+          .map(
+            (m) =>
+              `<div class="merchant-row"><span>${esc(m.icon)} <b>${esc(m.label)}</b> <small>· ${m.count}×</small></span><b>${money(m.total)}</b></div>`,
+          )
+          .join("")
+      : '<p class="empty">No expense entries this month.</p>';
+  }
+
   const T = [];
   for (let k = 5; k >= 0; k--) {
     const s = new Date(y, mo - k, 1),
@@ -1654,8 +1773,75 @@ function updateSyncUI() {
   if (fsHelp) fsHelp.hidden = syncState !== "setup";
 }
 
+const I18N = {
+  en: {
+    tabs: { home: "Home", tx: "Activity", bud: "Plan", rep: "Reports", set: "Settings" },
+    nav: { home: "Home", tx: "Activity", bud: "Plan", rep: "Reports", set: "Settings" },
+    exp: "Expense",
+    inc: "Income",
+    xfer: "⇄ Transfer",
+    balLabel: "Balance this month",
+    quickLog: "⚡ Quick log",
+    todaySpent: "Today spent",
+    safeDay: "Safe / day",
+    avgDay: "Avg / day",
+  },
+  hinglish: {
+    tabs: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
+    nav: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
+    exp: "Kharch",
+    inc: "Aamdani",
+    xfer: "⇄ Transfer",
+    balLabel: "Is mahine ka balance",
+    quickLog: "⚡ Jaldi add",
+    todaySpent: "Aaj spent",
+    safeDay: "Safe / day",
+    avgDay: "Avg / day",
+  },
+  gu: {
+    tabs: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
+    nav: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
+    exp: "ખર્ચ",
+    inc: "આવક",
+    xfer: "⇄ ટ્રાન્સફર",
+    balLabel: "આ મહિનાનું બેલેન્સ",
+    quickLog: "⚡ ઝડપી ઉમેરો",
+    todaySpent: "આજનો ખર્ચ",
+    safeDay: "સેફ / દિવસ",
+    avgDay: "સરેરાશ / દિવસ",
+  },
+};
+
+function applyLanguage() {
+  const lang = I18N[S.cfg?.lang] ? S.cfg.lang : "en";
+  const dict = I18N[lang];
+  const icons = { home: "🏠", tx: "🧾", bud: "🎯", rep: "📊", set: "⚙️" };
+  $d.querySelectorAll("#nav button").forEach((b) => {
+    const key = b.dataset.t;
+    if (dict.nav[key]) b.innerHTML = `<span>${icons[key]}</span>${dict.nav[key]}`;
+  });
+  const expBtn = $('#xT button[data-t="exp"]');
+  const incBtn = $('#xT button[data-t="inc"]');
+  const xferBtn = $('#xT button[data-t="xfer"]');
+  if (expBtn) expBtn.textContent = dict.exp;
+  if (incBtn) incBtn.textContent = dict.inc;
+  if (xferBtn) xferBtn.textContent = dict.xfer;
+  const balSm = $(".hero2 .hero-top small");
+  if (balSm) balSm.textContent = dict.balLabel;
+  const ql = $("#hQuickWrap .quick-head b");
+  if (ql) ql.textContent = dict.quickLog;
+}
+
 function rSet() {
   $("#cur").value = S.cfg.cur;
+  if ($("#langSel")) $("#langSel").value = S.cfg.lang || "en";
+  if ($("#pdfScope")) $("#pdfScope").value = S.cfg.pdfScope || "all";
+  const pinBtn = $("#pinSetupBtn");
+  if (pinBtn) {
+    const hasPin = Boolean(S.cfg.pinHash);
+    pinBtn.textContent = hasPin ? "PIN On 🔒 (Remove)" : "Set PIN";
+    pinBtn.classList.toggle("on", hasPin);
+  }
   const remBtn = $("#remToggle");
   if (remBtn) {
     const on = Boolean(S.cfg.reminder9pm);
@@ -1694,14 +1880,9 @@ function rSet() {
 }
 const R = { home: rHome, tx: rTx, bud: rBud, rep: rRep, set: rSet };
 function render() {
-  const N = {
-    home: "Home",
-    tx: "Activity",
-    bud: "Plan",
-    rep: "Reports",
-    set: "Settings",
-  };
-  $("#ttl").textContent = N[tab];
+  const dict = I18N[S.cfg?.lang] || I18N.en;
+  applyLanguage();
+  $("#ttl").textContent = dict.tabs[tab] || tab;
   $("#dt").textContent = new Date().toLocaleDateString(undefined, {
     weekday: "long",
     day: "numeric",
@@ -1873,6 +2054,25 @@ function chips() {
       b.append(x);
     });
 }
+function updateSplitPreview() {
+  const on = $("#xSplitOn")?.checked;
+  const wrap = $("#xSplitWrap");
+  if (wrap) wrap.hidden = !on || xt !== "exp";
+  const prev = $("#xSplitPreview");
+  if (!prev || !on) return;
+  const total = parseAmount($("#xA").value) || 0;
+  const count = Math.max(2, Math.round(Number($("#xSplitCount").value) || 2));
+  const mine = Math.round((total / count) * 100) / 100;
+  const lend = Math.round((total - mine) * 100) / 100;
+  prev.textContent = total > 0
+    ? `Your share: ${money(mine)} · Udhar (To Receive): ${money(lend)}`
+    : "Enter total bill amount above";
+}
+
+onElement("#xSplitOn", "change", updateSplitPreview);
+onElement("#xSplitCount", "input", updateSplitPreview);
+onElement("#xA", "input", updateSplitPreview);
+
 function setT(t) {
   xt = t;
   const isXfer = t === "xfer";
@@ -1880,6 +2080,9 @@ function setT(t) {
   $("#xWalletWrap").hidden = isXfer;
   $("#xTransferWrap").hidden = !isXfer;
   $("#xRepWrap").hidden = isXfer;
+  $("#xSplitBox").hidden = t !== "exp";
+  if (t !== "exp") $("#xSplitOn").checked = false;
+  updateSplitPreview();
   if (!isXfer && !S.cats.some((c) => c.id === xc && c.type === t)) {
     xc = !ed?.id ? defaultCategoryForType(t) : "";
   }
@@ -1946,6 +2149,10 @@ function editX(id, defaultType = "exp") {
   $("#xD").value = ed.date;
   $("#xN").value = ed.note || "";
   $("#xR").value = ed.rep || "";
+  $("#xSplitOn").checked = false;
+  $("#xSplitCount").value = "2";
+  $("#xSplitWith").value = "";
+  updateSplitPreview();
   $("#xE").textContent = "";
   $("#xDel").hidden = !ed.id;
   $("#dx").returnValue = "";
@@ -2004,16 +2211,48 @@ $("#dx").addEventListener("close", () => {
         nxt: "",
       });
     } else {
+      const splitActive = xt === "exp" && $("#xSplitOn").checked;
+      const splitCount = Math.max(
+        2,
+        Math.round(Number($("#xSplitCount").value) || 2),
+      );
+      const finalAmt = splitActive
+        ? Math.round((parsedAmt / splitCount) * 100) / 100
+        : parsedAmt;
+      const rawNote = $("#xN").value.trim();
+      const splitNote =
+        splitActive && !/\bsplit\)/i.test(rawNote)
+          ? `${rawNote ? rawNote + " " : ""}(1/${splitCount} split)`
+          : rawNote;
+
       Object.assign(e, {
         type: xt,
-        amt: parsedAmt,
+        amt: finalAmt,
         cat: xc,
         wallet: xw,
         toWallet: "",
         date: $("#xD").value,
-        note: $("#xN").value.trim(),
+        note: splitNote,
         rep: $("#xR").value,
       });
+
+      if (splitActive) {
+        const lendAmt = Math.round((parsedAmt - finalAmt) * 100) / 100;
+        const friendName = $("#xSplitWith").value.trim() || "Friends";
+        if (lendAmt > 0) {
+          (S.udhar ||= []).push({
+            id: uid(),
+            type: "rec",
+            person: friendName,
+            amt: lendAmt,
+            date: e.date,
+            note: `${rawNote || cat(xc).name} split`,
+            settled: false,
+          });
+          msg = `Saved ${money(finalAmt)} + ${money(lendAmt)} Udhar (${friendName})`;
+        }
+      }
+
       if (e.rep) {
         const day = dt(e.date).getDate();
         if (!e.nxt || old !== e.date || e.rep !== e.prevRep) {
@@ -2213,7 +2452,9 @@ $("#xPdf").onclick = () => {
     format: "a4",
   });
 
-  const transactions = [...S.tx].sort(
+  const scope = S.cfg?.pdfScope === "month" ? "month" : "all";
+  const baseList = scope === "month" ? month() : S.tx;
+  const transactions = [...baseList].sort(
     (a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0),
   );
 
@@ -2327,9 +2568,13 @@ $("#xPdf").onclick = () => {
 
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(9.5);
+    const scopeLabel =
+      scope === "month"
+        ? ms().toLocaleDateString(undefined, { month: "long", year: "numeric" })
+        : "All Time";
     const acctLabel = currentUser?.name
-      ? `Financial Statement · ${currentUser.name}`
-      : "Financial Statement";
+      ? `Financial Statement (${scopeLabel}) · ${currentUser.name}`
+      : `Financial Statement (${scopeLabel})`;
     pdf.text(acctLabel, margin, 21);
 
     pdf.setFontSize(8);
@@ -2904,6 +3149,9 @@ function enterAuthenticatedApp(user) {
   }
   startFirestoreSync();
   checkEveningReminder();
+  if (S.cfg.pinHash && !pinUnlocked) {
+    openPinOverlay("unlock");
+  }
   hideBootLoader();
 }
 
@@ -3389,6 +3637,194 @@ onElement("#xShare", "click", async () => {
   } catch (e) {
     alert(summary);
   }
+});
+
+// ---- Multi-Select Bulk Delete in Activity ----
+onElement("#txSelectToggle", "click", () => {
+  txSelectMode = !txSelectMode;
+  if (!txSelectMode) selectedTxIds.clear();
+  rTx();
+});
+
+onElement("#txSelectAll", "click", () => {
+  const allSelected =
+    lastRenderedTxIds.length > 0 &&
+    lastRenderedTxIds.every((id) => selectedTxIds.has(id));
+  if (allSelected) {
+    lastRenderedTxIds.forEach((id) => selectedTxIds.delete(id));
+  } else {
+    lastRenderedTxIds.forEach((id) => selectedTxIds.add(id));
+  }
+  rTx();
+});
+
+onElement("#txDeleteSel", "click", () => {
+  const toDelete = new Set(
+    [...selectedTxIds].filter((id) => lastRenderedTxIds.includes(id)),
+  );
+  if (!toDelete.size) return;
+  const sn = snap();
+  S.tx = S.tx.filter((t) => !toDelete.has(t.id));
+  selectedTxIds.clear();
+  txSelectMode = false;
+  save();
+  haptic(14);
+  render();
+  toast(`Deleted ${toDelete.size} transaction${toDelete.size > 1 ? "s" : ""}`, sn);
+});
+
+// ---- Wallet Opening Balances ----
+function openWalletBalancesModal() {
+  const open = S.cfg?.walletOpening || {};
+  $("#wOpenUpi").value = open.upi || "";
+  $("#wOpenCash").value = open.cash || "";
+  $("#wOpenCard").value = open.card || "";
+  $("#dw").returnValue = "";
+  $("#dw").showModal();
+}
+
+onElement("#openWalletBalBtn", "click", openWalletBalancesModal);
+
+$("#dw")?.addEventListener("close", () => {
+  if ($("#dw").returnValue !== "save") return;
+  S.cfg.walletOpening = {
+    upi: Math.round((Number($("#wOpenUpi").value) || 0) * 100) / 100,
+    cash: Math.round((Number($("#wOpenCash").value) || 0) * 100) / 100,
+    card: Math.round((Number($("#wOpenCard").value) || 0) * 100) / 100,
+  };
+  save();
+  haptic(10);
+  render();
+  toast("Wallet opening balances updated ✔");
+});
+
+// ---- Language & PDF Scope ----
+onElement("#langSel", "change", (e) => {
+  S.cfg.lang = I18N[e.target.value] ? e.target.value : "en";
+  save();
+  render();
+  toast("Language updated ✔");
+});
+
+onElement("#pdfScope", "change", (e) => {
+  S.cfg.pdfScope = e.target.value === "month" ? "month" : "all";
+  save();
+});
+
+// ---- 4-Digit App PIN Lock ----
+async function hashPin(pin) {
+  const text = `ex-pin-v1:${pin}`;
+  if (window.crypto?.subtle) {
+    const bytes = new TextEncoder().encode(text);
+    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function updatePinDots() {
+  const dots = $d.querySelectorAll("#pinDots span");
+  dots.forEach((d, idx) => d.classList.toggle("on", idx < pinBuffer.length));
+}
+
+function openPinOverlay(flow) {
+  pinFlow = flow;
+  pinBuffer = "";
+  if (flow === "create") pinFirstEntry = "";
+  const titles = {
+    unlock: ["Enter 4-Digit PIN", "Unlock your expense tracker"],
+    create: ["Create 4-Digit PIN", "Choose a 4-digit app lock PIN"],
+    confirm: ["Confirm PIN", "Re-enter your 4-digit PIN"],
+    disable: ["Remove PIN Lock", "Enter your current 4-digit PIN"],
+  };
+  const [t, s] = titles[flow] || titles.unlock;
+  $("#pinTitle").textContent = t;
+  $("#pinSub").textContent = s;
+  $("#pinErr").textContent = "";
+  const canCancel = flow !== "unlock";
+  $("#pinCancelBtn").hidden = !canCancel;
+  $("#pinSpacer").hidden = canCancel;
+  updatePinDots();
+  $("#pinLock").hidden = false;
+}
+
+onElement("#pinCancelBtn", "click", () => {
+  pinBuffer = "";
+  $("#pinLock").hidden = true;
+});
+
+onElement("#pinSetupBtn", "click", () => {
+  openPinOverlay(S.cfg.pinHash ? "disable" : "create");
+});
+
+$("#pinPad")?.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-k]");
+  if (!btn) return;
+  const k = btn.dataset.k;
+  $("#pinErr").textContent = "";
+  if (k === "back") {
+    pinBuffer = pinBuffer.slice(0, -1);
+    updatePinDots();
+    return;
+  }
+  if (!/^\d$/.test(k) || pinBuffer.length >= 4) return;
+  pinBuffer += k;
+  updatePinDots();
+  haptic(6);
+
+  if (pinBuffer.length < 4) return;
+  const entered = pinBuffer;
+
+  if (pinFlow === "create") {
+    pinFirstEntry = entered;
+    setTimeout(() => openPinOverlay("confirm"), 120);
+    return;
+  }
+
+  if (pinFlow === "confirm") {
+    if (entered !== pinFirstEntry) {
+      pinBuffer = "";
+      updatePinDots();
+      $("#pinErr").textContent = "PINs did not match. Try again.";
+      return;
+    }
+    S.cfg.pinHash = await hashPin(entered);
+    pinUnlocked = true;
+    save();
+    $("#pinLock").hidden = true;
+    rSet();
+    toast("🔒 4-Digit PIN Lock enabled!");
+    return;
+  }
+
+  const digest = await hashPin(entered);
+  if (digest !== S.cfg.pinHash) {
+    pinBuffer = "";
+    updatePinDots();
+    haptic(25);
+    $("#pinErr").textContent = "Incorrect PIN. Try again.";
+    return;
+  }
+
+  if (pinFlow === "disable") {
+    S.cfg.pinHash = "";
+    pinUnlocked = false;
+    save();
+    $("#pinLock").hidden = true;
+    rSet();
+    toast("PIN Lock removed");
+    return;
+  }
+
+  pinUnlocked = true;
+  $("#pinLock").hidden = true;
 });
 
 $("#googleAuthBtn").onclick = async () => {

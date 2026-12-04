@@ -1,8 +1,6 @@
-# 💰 Expense & Budget Tracker PWA
+# 💰 LifeExpense Tracker PWA
 
-A lightweight, responsive **Expense & Budget Tracking Progressive Web App (PWA)** for managing personal expenses, income, categories, budgets, and financial activity.
-
-The application is built with **HTML, CSS, and Vanilla JavaScript** and uses the browser's **Local Storage** for client-side data persistence.
+A fast, lightweight, offline-first **Expense, Wallet, Goal & Udhar Tracker Progressive Web App (PWA)** built with **HTML5, CSS3, and Vanilla JavaScript**, with optional **Firebase Google Sign-In & Firestore Cloud Sync**.
 
 ---
 
@@ -10,62 +8,56 @@ The application is built with **HTML, CSS, and Vanilla JavaScript** and uses the
 
 Try the live application:
 
-👉 **Expense & Budget Tracker PWA**
-
-Live Demo:
-https://expense-trackerpwa.netlify.app/
+👉 **LifeExpense Tracker PWA**  
+Live Demo: https://lifeexpense-tracker.netlify.app/
 
 ---
 
 ## ✨ Features
 
-- 💰 Add and manage expenses
-- 💵 Track income
-- 📊 Monitor spending and financial activity
-- 📁 Expense category management
-- 🏷️ Income and expense categories
-- 🎯 Category-based budget management
-- 📈 View financial summaries
-- ✏️ Edit existing transactions
-- 🗑️ Delete transactions
-- ↩️ Undo supported actions
-- 💱 Configurable currency
-- 🎨 Light / Dark / Auto theme support
-- 📱 Fully responsive interface
-- 📲 Installable as a Progressive Web App
-- 🔌 Works without a backend
-- 💾 Data stored locally in the browser
+### ⚡ Daily Speed & Habit Loop
+- **1-Line Magic Quick Bar & Voice Input:** Type `"swiggy 240 upi"`, `"chai 20 cash"`, or paste a **Bank/UPI SMS** (`"Paid Rs. 240.00 to Swiggy via UPI"`) to auto-extract amount, category, wallet, and note.
+- **Custom Quick-Log Shortcuts:** 1-tap daily presets (`☕ Chai`, `🛺 Auto`, `🍽️ Lunch`, `🛒 Groceries`, `↻ Repeat Last`) + customizable shortcuts (`⚙️ Edit`) with anti-double-tap guard.
+- **Daily Pulse & Streaks:** Live `Today's Spend`, `Safe / day` allowance, `🔥 Daily Streak`, `No-Spend Day` toggle, and smart month-over-month insights.
+- **Fast Entry Modal:** Auto-focused amount with `+20/+50/+100/+500` chips, inline math (`120+45`), smart note auto-category, and **🍕 Split Bill with Friends** (auto-logs your share + Udhar).
+
+### 💼 Wallets, Plan & Interactive Reports
+- **Wallets (`📱 UPI`, `💵 Cash`, `💳 Card`):** Opening balances, wallet-to-wallet `⇄ Transfers`, and wallet filters.
+- **Plan Tab (`🎯 Budgets` · `💎 Goals` · `🤝 Udhar`):** Monthly & per-category budgets, Savings Goals with 1-tap deposits, and Udhar/Split ledger with settle/reopen + Undo.
+- **Interactive Reports:** Spend Heatmap Calendar, Daily Spending chart with **Daily Budget Pace Line**, tap-to-inspect category & day breakdowns, Wallet Split, and Top Spends.
+- **Activity Power Tools:** Swipe left to delete / swipe right to repeat today, multi-select bulk delete, collapsible advanced filters.
+
+### 🔒 Cloud Sync, Privacy & Exports
+- **Optional Google Sign-In & Firestore Sync:** Start instantly offline as Guest or sign in with Google (`auth-config.js`) for cross-device Firestore sync.
+- **Privacy & Security:** Header **👁️ Privacy Blur**, optional **4-Digit App PIN Lock**, and **English / Hinglish / ગુજરાતી** language toggle.
+- **Exports & Offline PWA:** Statement-grade **PDF Export** (All Time or Selected Month), **CSV Export**, JSON Backup/Restore, WhatsApp-ready Summary Share, and Network-First Service Worker (`sw.js`).
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **HTML5**
-- **CSS3**
-- **JavaScript (Vanilla JS)**
-- **Web Storage API**
-- **Service Worker**
-- **Web App Manifest**
-- **Progressive Web App (PWA)**
-
-No frontend framework or backend server is required.
+- **HTML5 / CSS3 / Vanilla JavaScript**
+- **Web Storage API (`localStorage`) + Web Crypto API**
+- **Firebase Auth & Firestore** *(optional cloud sync via `auth-config.js`)*
+- **jsPDF** *(PDF statement export)*
+- **Service Worker + Web App Manifest**
 
 ---
 
 ## 📂 Project Structure
 
 ```text
-Expenses Tracker - PWA/
-│
+expense-tracker-pwa/
 ├── icons/
+│   ├── expenses-favicon.png
 │   ├── icon-192.png
 │   ├── icon-512.png
 │   └── icon-maskable-512.png
-│
-├── app.js
 ├── index.html
-├── manifest.webmanifest
 ├── styles.css
+├── app.js
+├── auth-config.js
 ├── sw.js
-├── README.md
-└── .gitignore
+├── manifest.webmanifest
+└── README.md
+```

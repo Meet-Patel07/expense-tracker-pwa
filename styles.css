@@ -2132,3 +2132,168 @@ body.privacy-on .plan-summary b {
 .xfer-badge {
   color: var(--a);
 }
+
+/* ---- Phase 4: PIN Lock, Bulk Select, Split Bill & Opening Wallets ---- */
+.wallet-pill {
+  cursor: pointer;
+}
+
+.wallet-pill:hover {
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.split-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.split-check {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  margin: 0 !important;
+  cursor: pointer;
+  font-size: 0.88rem !important;
+  color: var(--fg) !important;
+  font-weight: 600;
+}
+
+.split-check input {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--a);
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.bulk-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.bulk-actions button {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+}
+
+.tx-check {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 12px 0 0;
+  flex: none;
+  accent-color: var(--a);
+}
+
+.list li.tx-sel {
+  border-color: var(--a);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.pin-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(11, 16, 32, 0.92);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #fff;
+}
+
+.pin-card {
+  width: 100%;
+  max-width: 310px;
+  text-align: center;
+}
+
+.pin-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+}
+
+.pin-card .sub {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.pin-dots {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 16px 0 8px;
+}
+
+.pin-dots span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  transition: background 0.15s, transform 0.15s;
+}
+
+.pin-dots span.on {
+  background: #818cf8;
+  border-color: #818cf8;
+  transform: scale(1.15);
+}
+
+.pin-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.pin-pad button {
+  min-height: 58px;
+  border-radius: 18px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.pin-pad button.pin-alt {
+  background: transparent;
+  border-color: transparent;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.merchant-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.merchant-row:last-child {
+  border-bottom: 0;
+}
+
+.merchant-row small {
+  color: var(--mut);
+}
