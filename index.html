@@ -86,9 +86,18 @@
         <small id="dt"></small>
       </div>
       <div class="header-actions">
+        <span id="syncBadge" class="sync-badge" hidden></span>
         <button id="userChip" type="button" class="user-chip" hidden title="Account & Settings">
           <span id="userChipAvatar" class="user-avatar"></span>
           <span id="userChipName"></span>
+        </button>
+        <button
+          id="privacyToggle"
+          type="button"
+          aria-label="Hide amounts"
+          title="Privacy mode: Hide amounts"
+        >
+          <span id="privacyIcon" aria-hidden="true">👁️</span>
         </button>
         <button
           id="themeToggle"
@@ -125,6 +134,29 @@
           <div id="hBud"></div>
         </div>
 
+        <form id="magicForm" class="magic-bar">
+          <span class="magic-spark" aria-hidden="true">✨</span>
+          <input
+            id="magicInput"
+            type="text"
+            autocomplete="off"
+            placeholder="Quick type: chai 20 cash, swiggy 240 upi"
+            aria-label="Smart quick transaction entry"
+          />
+          <button
+            id="magicMic"
+            type="button"
+            class="magic-mic"
+            hidden
+            title="Voice entry"
+            aria-label="Voice entry"
+          >
+            🎤
+          </button>
+          <button type="submit" class="pri magic-go">Add</button>
+        </form>
+        <div id="magicPreview" class="magic-preview" hidden></div>
+
         <div class="quick-bar" id="hQuickWrap">
           <div class="quick-head">
             <b>⚡ Quick log</b>
@@ -132,6 +164,8 @@
           </div>
           <div class="quick-chips" id="hQuick"></div>
         </div>
+
+        <div class="upcoming-bar" id="hUpcoming" hidden></div>
 
         <div class="insight-card" id="hInsight" hidden></div>
 
@@ -162,6 +196,7 @@
               <option value="all">All types</option>
               <option value="exp">Expenses</option>
               <option value="inc">Income</option>
+              <option value="xfer">Transfers</option>
             </select>
 
             <select id="hCat" aria-label="Filter by category">
@@ -222,6 +257,7 @@
             <option value="all">All</option>
             <option value="exp">Expenses</option>
             <option value="inc">Income</option>
+            <option value="xfer">Transfers</option>
           </select>
         </div>
 
@@ -411,6 +447,14 @@
           <div id="dnL"></div>
           <div id="catInspector" class="inspector-card" hidden></div>
         </div>
+        <h3>Monthly spend heatmap</h3>
+        <div class="card" id="heatmapCard">
+          <div id="heatmap" class="heatmap-grid"></div>
+          <div class="lg">
+            <span>🟢 ₹0</span><span>🟣 Pace ok</span><span>🟡 High</span><span>🔴 Spike</span>
+          </div>
+          <div id="heatmapInspector" class="inspector-card" hidden></div>
+        </div>
         <h3>Daily spending</h3>
         <div class="card">
           <div class="chart-wrap">
@@ -442,6 +486,19 @@
             </div>
             <button id="logoutBtn" type="button" class="danger">Sign Out</button>
           </div>
+          <div class="account-sync-row" id="syncRow" hidden>
+            <span class="m" id="syncStatusText">☁️ Cloud sync ready</span>
+            <button id="syncNowBtn" type="button" class="sync-now-btn">↻ Sync now</button>
+          </div>
+          <details class="google-setup-help" id="firestoreSetupHelp" hidden>
+            <summary>☁️ Enable Cross-Device Firestore Sync</summary>
+            <p class="sub">
+              Phone aur laptop sync karne ke liye Firebase Console →
+              <b>Firestore Database → Create database</b> enable karo aur rule
+              daalo: <code>allow read, write: if request.auth != null && request.auth.uid == userId;</code>
+              path <code>/users/{userId}</code> par.
+            </p>
+          </details>
           <details class="google-setup-help" id="googleSetupHelp">
             <summary>🔗 Enable Live Google Sign-In (Firebase)</summary>
             <p class="sub">
@@ -457,8 +514,14 @@
           <div class="set">
             <span>Currency symbol</span><input id="cur" maxlength="3" />
           </div>
+          <div class="set">
+            <span>Daily 9 PM check-in reminder</span>
+            <button id="remToggle" type="button" class="toggle-pill">Off</button>
+          </div>
           <div class="btns">
-            <button id="xPdf" type="button">⬇ Export PDF</button
+            <button id="xShare" type="button">📤 Share Summary</button
+            ><button id="xCsv" type="button">📊 Export CSV</button
+            ><button id="xPdf" type="button">⬇ Export PDF</button
             ><button id="xBk">⬆ Backup</button
             ><button id="iBk">⬇ Restore</button
             ><button id="clrT" class="danger">🗑 Delete all transactions</button
@@ -485,6 +548,7 @@
         <div class="seg" id="xT">
           <button type="button" data-t="exp">Expense – ખર્ચ</button>
           <button type="button" data-t="inc">Income – આવક</button>
+          <button type="button" data-t="xfer">⇄ Transfer</button>
         </div>
         <label
           >Amount<input
@@ -502,30 +566,55 @@
           <button type="button" data-add="500">+500</button>
           <button type="button" data-add="clear" class="amt-clear">Clear</button>
         </div>
-        <div class="category-label-row">
-          <label for="xC">Category</label>
-          <button id="addCategoryFromTx" type="button" class="text-link">
-            + Add New Category
-          </button>
+        <div id="xCatWrap">
+          <div class="category-label-row">
+            <label for="xC">Category</label>
+            <button id="addCategoryFromTx" type="button" class="text-link">
+              + Add New Category
+            </button>
+          </div>
+          <div class="chips" id="xC"></div>
         </div>
-        <div class="chips" id="xC"></div>
-        <label>Wallet</label>
-        <div class="seg wallet-seg" id="xW">
-          <button type="button" data-w="upi">📱 UPI</button>
-          <button type="button" data-w="cash">💵 Cash</button>
-          <button type="button" data-w="card">💳 Card</button>
+        <div id="xWalletWrap">
+          <label>Wallet</label>
+          <div class="seg wallet-seg" id="xW">
+            <button type="button" data-w="upi">📱 UPI</button>
+            <button type="button" data-w="cash">💵 Cash</button>
+            <button type="button" data-w="card">💳 Card</button>
+          </div>
+        </div>
+        <div id="xTransferWrap" hidden>
+          <div class="row">
+            <label>From Wallet
+              <select id="xWFrom">
+                <option value="card">💳 Card</option>
+                <option value="upi">📱 UPI</option>
+                <option value="cash">💵 Cash</option>
+              </select>
+            </label>
+            <label>To Wallet
+              <select id="xWTo">
+                <option value="cash">💵 Cash</option>
+                <option value="upi">📱 UPI</option>
+                <option value="card">💳 Card</option>
+              </select>
+            </label>
+          </div>
         </div>
         <label
           >Note<input
             id="xN"
-            placeholder="Optional (e.g. Chai, Swiggy, Auto)"
+            placeholder="Optional (e.g. Chai, Swiggy, ATM)"
         /></label>
         <div class="row">
           <label>Date<input id="xD" type="date" required /></label
-          ><label
+          ><label id="xRepWrap"
             >Repeat<select id="xR">
               <option value="">Once</option>
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week</option>
               <option value="monthly">Every month</option>
+              <option value="yearly">Every year</option>
             </select></label
           >
         </div>
@@ -603,6 +692,35 @@
           <button value="save" class="pri">Save</button>
           <button value="cancel" formnovalidate>Cancel</button>
           <button value="del" id="uDel" formnovalidate class="danger">Delete</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dp">
+      <form id="fp" method="dialog">
+        <h3>⚡ Quick Log Shortcuts</h3>
+        <ul id="presetList" class="list"></ul>
+        <div class="preset-add-box">
+          <div class="row">
+            <label>Label<input id="pLabel" placeholder="e.g. Metro" /></label>
+            <label>Emoji<input id="pIcon" maxlength="4" placeholder="🚇" /></label>
+          </div>
+          <div class="row">
+            <label>Amount<input id="pAmt" type="number" min="0.01" step="any" placeholder="40" /></label>
+            <label>Wallet
+              <select id="pWallet">
+                <option value="upi">📱 UPI</option>
+                <option value="cash">💵 Cash</option>
+                <option value="card">💳 Card</option>
+              </select>
+            </label>
+          </div>
+          <label>Category
+            <select id="pCat"></select>
+          </label>
+          <button type="button" id="pAddBtn" class="pri wide" style="margin-top:10px">+ Add Shortcut</button>
+        </div>
+        <div class="acts">
+          <button value="close">Done</button>
         </div>
       </form>
     </dialog>
