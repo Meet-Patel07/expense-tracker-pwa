@@ -218,6 +218,11 @@ select:focus {
   border-color: var(--a);
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
 }
+input::placeholder {
+  color: var(--mut);
+  opacity: 0.55;
+  font-weight: 400;
+}
 [hidden] {
   display: none !important;
 }

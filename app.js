@@ -1963,7 +1963,7 @@ $("#fx").addEventListener("submit", (ev) => {
   const amt = parseAmount($("#xA").value);
   if (!Number.isFinite(amt) || amt <= 0) {
     ev.preventDefault();
-    $("#xE").textContent = "Please enter a valid amount (e.g. 120 or 120+45).";
+    $("#xE").textContent = "Please enter a valid amount.";
     $("#xA").focus();
     return;
   }
@@ -2230,36 +2230,39 @@ $("#xPdf").onclick = () => {
     .reduce((sum, t) => sum + Number(t.amt || 0), 0);
 
   const balance = income - expenses;
+  const wBal = walletBalances(transactions);
 
   const formatMoney = (amount) => {
     const number = Math.abs(Number(amount) || 0).toLocaleString("en-IN", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
-
     const currency = S.cfg.cur === "₹" ? "INR " : `${S.cfg.cur || ""}`;
-
     return `${currency}${number}`;
   };
+  const formatSignedMoney = (amount) =>
+    `${Number(amount) < 0 ? "- " : ""}${formatMoney(amount)}`;
 
   const colors = {
-    primary: [99, 102, 241],
-    dark: [30, 41, 59],
+    primary: [79, 70, 229],
+    dark: [15, 23, 42],
     muted: [100, 116, 139],
     line: [226, 232, 240],
     light: [248, 250, 252],
     white: [255, 255, 255],
     green: [5, 150, 105],
     red: [220, 38, 38],
+    indigo: [79, 70, 229],
   };
 
   const columns = [
-    { title: "DATE", x: 14, width: 26 },
-    { title: "TIME", x: 41, width: 23 },
-    { title: "TYPE", x: 65, width: 23 },
-    { title: "CATEGORY", x: 89, width: 40 },
-    { title: "AMOUNT", x: 130, width: 38 },
-    { title: "NOTE", x: 169, width: 114 },
+    { title: "DATE", x: 14, width: 24, align: "left" },
+    { title: "TIME", x: 38, width: 21, align: "left" },
+    { title: "TYPE", x: 59, width: 21, align: "left" },
+    { title: "WALLET", x: 80, width: 24, align: "left" },
+    { title: "CATEGORY", x: 104, width: 38, align: "left" },
+    { title: "AMOUNT", x: 142, width: 36, align: "right" },
+    { title: "NOTE", x: 183, width: 100, align: "left" },
   ];
 
   const drawTableHeader = (y) => {
@@ -2271,7 +2274,13 @@ $("#xPdf").onclick = () => {
     pdf.setFontSize(8);
 
     columns.forEach((column) => {
-      pdf.text(column.title, column.x + 2, y + 5.8);
+      if (column.align === "right") {
+        pdf.text(column.title, column.x + column.width - 3, y + 5.8, {
+          align: "right",
+        });
+      } else {
+        pdf.text(column.title, column.x + 2, y + 5.8);
+      }
     });
 
     pdf.setTextColor(...colors.dark);
@@ -2280,54 +2289,65 @@ $("#xPdf").onclick = () => {
     return y + 9;
   };
 
-  const drawSummaryCard = (x, y, width, title, value, valueColor) => {
+  const drawSummaryCard = (x, y, width, title, value, valueColor, sub = "") => {
     pdf.setFillColor(...colors.light);
     pdf.setDrawColor(...colors.line);
-    pdf.roundedRect(x, y, width, 20, 2, 2, "FD");
+    pdf.roundedRect(x, y, width, 21, 2, 2, "FD");
 
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(8);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(7.5);
     pdf.setTextColor(...colors.muted);
     pdf.text(title, x + 4, y + 6);
 
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(10);
+    pdf.setFontSize(10.5);
     pdf.setTextColor(...valueColor);
 
     const fittedValue = pdf.splitTextToSize(value, width - 8)[0] || "";
-    pdf.text(fittedValue, x + 4, y + 14);
+    pdf.text(fittedValue, x + 4, y + 13.5);
+
+    if (sub) {
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(7);
+      pdf.setTextColor(...colors.muted);
+      const fittedSub = pdf.splitTextToSize(sub, width - 8)[0] || "";
+      pdf.text(fittedSub, x + 4, y + 18.5);
+    }
   };
 
   const drawFirstPageHeader = () => {
     pdf.setFillColor(...colors.primary);
-    pdf.rect(0, 0, pageWidth, 34, "F");
+    pdf.rect(0, 0, pageWidth, 32, "F");
 
     pdf.setTextColor(...colors.white);
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(19);
-    pdf.text("Expense Tracker", margin, 14);
+    pdf.setFontSize(18);
+    pdf.text("Expense Tracker", margin, 13);
 
     pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(10);
-    pdf.text("Financial Report", margin, 21);
+    pdf.setFontSize(9.5);
+    const acctLabel = currentUser?.name
+      ? `Financial Statement · ${currentUser.name}`
+      : "Financial Statement";
+    pdf.text(acctLabel, margin, 21);
 
     pdf.setFontSize(8);
     pdf.text(
       `Generated: ${new Date().toLocaleString("en-IN")}`,
       pageWidth - margin,
-      14,
+      13,
       { align: "right" },
     );
 
-    pdf.text(`Transactions: ${transactions.length}`, pageWidth - margin, 21, {
+    pdf.text(`Entries: ${transactions.length}`, pageWidth - margin, 21, {
       align: "right",
     });
 
     pdf.setTextColor(...colors.dark);
 
-    const gap = 6;
-    const cardWidth = (usableWidth - gap * 2) / 3;
-    const cardY = 41;
+    const gap = 5;
+    const cardWidth = (usableWidth - gap * 3) / 4;
+    const cardY = 38;
 
     drawSummaryCard(
       margin,
@@ -2356,12 +2376,22 @@ $("#xPdf").onclick = () => {
       balance < 0 ? colors.red : colors.primary,
     );
 
+    drawSummaryCard(
+      margin + (cardWidth + gap) * 3,
+      cardY,
+      cardWidth,
+      "WALLET SPLIT",
+      `UPI ${formatSignedMoney(wBal.upi)}`,
+      colors.dark,
+      `Cash ${formatSignedMoney(wBal.cash)} | Card ${formatSignedMoney(wBal.card)}`,
+    );
+
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(10);
     pdf.setTextColor(...colors.dark);
-    pdf.text("Transaction Details", margin, 70);
+    pdf.text("Transaction Ledger", margin, 68);
 
-    return drawTableHeader(74);
+    return drawTableHeader(72);
   };
 
   const drawNextPageHeader = () => {
@@ -2373,7 +2403,7 @@ $("#xPdf").onclick = () => {
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
     pdf.setTextColor(...colors.muted);
-    pdf.text("Transaction Details — Continued", margin, 21);
+    pdf.text("Transaction Ledger — Continued", margin, 21);
 
     pdf.setDrawColor(...colors.line);
     pdf.line(margin, 25, pageWidth - margin, 25);
@@ -2388,10 +2418,13 @@ $("#xPdf").onclick = () => {
     pdf.setFontSize(10);
     pdf.setTextColor(...colors.muted);
     pdf.text("No transactions available for this report.", margin + 2, y + 12);
+    y += 18;
   }
 
   transactions.forEach((transaction, index) => {
-    const category = cat(transaction.cat);
+    const isIncome = transaction.type === "inc";
+    const isXfer = transaction.type === "xfer";
+    const category = isXfer ? null : cat(transaction.cat);
     const date = dt(transaction.date).toLocaleDateString("en-GB");
 
     const timestamp = Number(transaction.ts);
@@ -2404,22 +2437,32 @@ $("#xPdf").onclick = () => {
           })
         : "Not recorded";
 
-    const isIncome = transaction.type === "inc";
-
-    const amountText = `${isIncome ? "+ " : "- "}${formatMoney(transaction.amt)}`;
-
+    const typeLabel = isXfer ? "Transfer" : isIncome ? "Income" : "Expense";
+    const walletLabel = isXfer
+      ? `${walletInfo(transaction.wallet).label} -> ${walletInfo(transaction.toWallet || "cash").label}`
+      : walletInfo(transaction.wallet).label;
+    const categoryName = isXfer
+      ? "Wallet Transfer"
+      : String(category?.name || "Uncategorized");
+    const amountText = isXfer
+      ? formatMoney(transaction.amt)
+      : `${isIncome ? "+ " : "- "}${formatMoney(transaction.amt)}`;
     const note = String(transaction.note || "-");
-    const categoryName = String(category.name || "Uncategorized");
 
-    const noteLines = pdf.splitTextToSize(note, columns[5].width - 5);
+    const walletLines = pdf.splitTextToSize(walletLabel, columns[3].width - 4);
     const categoryLines = pdf.splitTextToSize(
       categoryName,
-      columns[3].width - 5,
+      columns[4].width - 4,
     );
+    const noteLines = pdf.splitTextToSize(note, columns[6].width - 4);
 
-    const lineCount = Math.max(noteLines.length, categoryLines.length, 1);
-
-    const rowHeight = Math.max(9, lineCount * 4 + 5);
+    const lineCount = Math.max(
+      walletLines.length,
+      categoryLines.length,
+      noteLines.length,
+      1,
+    );
+    const rowHeight = Math.max(8.5, lineCount * 4 + 4.5);
 
     if (y + rowHeight > pageHeight - 18) {
       pdf.addPage();
@@ -2442,31 +2485,65 @@ $("#xPdf").onclick = () => {
 
     pdf.text(date, columns[0].x + 2, textY);
     pdf.text(time, columns[1].x + 2, textY);
-    pdf.text(isIncome ? "Income" : "Expense", columns[2].x + 2, textY);
-
-    pdf.text(categoryLines, columns[3].x + 2, textY);
+    pdf.text(typeLabel, columns[2].x + 2, textY);
+    pdf.text(walletLines, columns[3].x + 2, textY);
+    pdf.text(categoryLines, columns[4].x + 2, textY);
 
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(8);
-    pdf.setTextColor(...(isIncome ? colors.green : colors.red));
-
-    const amountColumn = columns[4];
-    const amountCenterX = amountColumn.x + amountColumn.width / 2;
-
-    pdf.text(amountText, amountCenterX, textY, {
-      align: "center",
+    pdf.setTextColor(
+      ...(isXfer ? colors.indigo : isIncome ? colors.green : colors.red),
+    );
+    pdf.text(amountText, columns[5].x + columns[5].width - 3, textY, {
+      align: "right",
     });
 
     pdf.setFont("helvetica", "normal");
     pdf.setTextColor(...colors.dark);
-    pdf.text(noteLines, columns[5].x + 2, textY);
+    pdf.text(noteLines, columns[6].x + 2, textY);
 
     y += rowHeight;
   });
 
-  // Add consistent footer and page numbers to every page.
-  const totalPages = pdf.internal.getNumberOfPages();
+  // Optional Goals & Udhar Summary strip at end of report
+  const pendingRec = (S.udhar || [])
+    .filter((u) => !u.settled && u.type === "rec")
+    .reduce((s, u) => s + Number(u.amt || 0), 0);
+  const pendingPay = (S.udhar || [])
+    .filter((u) => !u.settled && u.type === "pay")
+    .reduce((s, u) => s + Number(u.amt || 0), 0);
+  const goalsCount = (S.goals || []).length;
+  const goalsSaved = (S.goals || []).reduce(
+    (s, g) => s + Number(g.saved || 0),
+    0,
+  );
 
+  if (goalsCount > 0 || pendingRec > 0 || pendingPay > 0) {
+    if (y + 22 > pageHeight - 16) {
+      pdf.addPage();
+      y = 20;
+    } else {
+      y += 8;
+    }
+    pdf.setFillColor(...colors.light);
+    pdf.setDrawColor(...colors.line);
+    pdf.roundedRect(margin, y, usableWidth, 13, 2, 2, "FD");
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    pdf.setTextColor(...colors.dark);
+    const parts = [];
+    if (goalsCount > 0) {
+      parts.push(`Savings Goals (${goalsCount}): ${formatMoney(goalsSaved)} saved`);
+    }
+    if (pendingRec > 0 || pendingPay > 0) {
+      parts.push(
+        `Pending Udhar — To Receive: ${formatMoney(pendingRec)} | To Pay: ${formatMoney(pendingPay)}`,
+      );
+    }
+    pdf.text(parts.join("   •   "), margin + 4, y + 8);
+  }
+
+  const totalPages = pdf.internal.getNumberOfPages();
   for (let page = 1; page <= totalPages; page++) {
     pdf.setPage(page);
 
@@ -2477,7 +2554,7 @@ $("#xPdf").onclick = () => {
     pdf.setFontSize(8);
     pdf.setTextColor(...colors.muted);
 
-    pdf.text("Expense Tracker | Financial Report", margin, pageHeight - 7);
+    pdf.text("Expense Tracker | Financial Statement", margin, pageHeight - 7);
 
     pdf.text(
       `Page ${page} of ${totalPages}`,

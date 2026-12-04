@@ -90,7 +90,7 @@
             id="magicInput"
             type="text"
             autocomplete="off"
-            placeholder="Quick type: chai 20 cash, swiggy 240 upi"
+            placeholder="Quick add (e.g. chai 20 upi)"
             aria-label="Smart quick transaction entry"
           />
           <button
@@ -201,7 +201,7 @@
       </section>
       <section id="t-tx" hidden>
         <div class="fl">
-          <input id="q" type="search" placeholder="🔍 Search transactions" />
+          <input id="q" type="search" placeholder="Search transactions..." />
 
           <select id="fT" aria-label="Filter by type">
             <option value="all">All</option>
@@ -295,7 +295,7 @@
               inputmode="decimal"
               min="0"
               step="any"
-              placeholder="Set overall monthly budget"
+              placeholder="0"
             />
             <div id="oBar"></div>
           </div>
@@ -508,7 +508,7 @@
             inputmode="decimal"
             autocomplete="off"
             required
-            placeholder="0 or 120+45"
+            placeholder="0"
         /></label>
         <div class="amt-quick" id="xAmtQuick">
           <button type="button" data-add="20">+20</button>
@@ -555,7 +555,7 @@
         <label
           >Note<input
             id="xN"
-            placeholder="Optional (e.g. Chai, Swiggy, ATM)"
+            placeholder="Add a note"
         /></label>
         <div class="row">
           <label>Date<input id="xD" type="date" required /></label
@@ -582,9 +582,9 @@
     <dialog id="dc">
       <form method="dialog">
         <h3>Category</h3>
-        <label>Name<input id="cName" required /></label>
+        <label>Name<input id="cName" placeholder="Category name" required /></label>
         <div class="row">
-          <label>Icon (emoji)<input id="cIcon" maxlength="4" /></label
+          <label>Icon (emoji)<input id="cIcon" maxlength="4" placeholder="📦" /></label
           ><label
             >Type<select id="cType">
               <option value="exp">Expense</option>
@@ -613,10 +613,10 @@
     <dialog id="dg">
       <form id="fg" method="dialog">
         <h3>Savings Goal</h3>
-        <label>Goal Name<input id="gName" required placeholder="e.g. Goa Trip, New Laptop" /></label>
+        <label>Goal Name<input id="gName" required placeholder="Goal name" /></label>
         <div class="row">
           <label>Icon (emoji)<input id="gIcon" maxlength="4" placeholder="🎯" /></label>
-          <label>Target Amount<input id="gTarget" type="number" inputmode="decimal" min="1" step="any" required placeholder="15000" /></label>
+          <label>Target Amount<input id="gTarget" type="number" inputmode="decimal" min="1" step="any" required placeholder="0" /></label>
         </div>
         <label>Already Saved<input id="gSaved" type="number" inputmode="decimal" min="0" step="any" placeholder="0" /></label>
         <div class="acts">
@@ -633,12 +633,12 @@
           <button type="button" data-ut="rec">To Receive – લેવાના</button>
           <button type="button" data-ut="pay">To Pay – દેવાના</button>
         </div>
-        <label>Person Name<input id="uPerson" required placeholder="e.g. Rahul, Roommate" /></label>
+        <label>Person Name<input id="uPerson" required placeholder="Person name" /></label>
         <div class="row">
-          <label>Amount<input id="uAmt" type="number" inputmode="decimal" min="0.01" step="any" required placeholder="500" /></label>
+          <label>Amount<input id="uAmt" type="number" inputmode="decimal" min="0.01" step="any" required placeholder="0" /></label>
           <label>Date<input id="uDate" type="date" required /></label>
         </div>
-        <label>Note<input id="uNote" placeholder="Optional (e.g. Dinner split)" /></label>
+        <label>Note<input id="uNote" placeholder="Add a note" /></label>
         <div class="acts">
           <button value="save" class="pri">Save</button>
           <button value="cancel" formnovalidate>Cancel</button>
@@ -652,11 +652,11 @@
         <ul id="presetList" class="list"></ul>
         <div class="preset-add-box">
           <div class="row">
-            <label>Label<input id="pLabel" placeholder="e.g. Metro" /></label>
+            <label>Label<input id="pLabel" placeholder="Shortcut name" /></label>
             <label>Emoji<input id="pIcon" maxlength="4" placeholder="🚇" /></label>
           </div>
           <div class="row">
-            <label>Amount<input id="pAmt" type="number" min="0.01" step="any" placeholder="40" /></label>
+            <label>Amount<input id="pAmt" type="number" min="0.01" step="any" placeholder="0" /></label>
             <label>Wallet
               <select id="pWallet">
                 <option value="upi">📱 UPI</option>
