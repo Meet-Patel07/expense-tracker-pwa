@@ -1,5 +1,5 @@
 // Bump VERSION on every deploy so users receive the update.
-const VERSION = "v7";
+const VERSION = "v9";
 const CACHE = "ex-" + VERSION;
 const ASSETS = [
   "./",
@@ -33,15 +33,14 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   e.respondWith(
-    caches.match(r).then((hit) => {
-      const net = fetch(r)
-        .then((res) => {
+    fetch(r)
+      .then((res) => {
+        if (res && res.ok) {
           const c = res.clone();
           caches.open(CACHE).then((x) => x.put(r, c));
-          return res;
-        })
-        .catch(() => hit);
-      return hit || net;
-    }),
+        }
+        return res;
+      })
+      .catch(() => caches.match(r)),
   );
 });

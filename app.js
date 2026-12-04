@@ -1683,6 +1683,9 @@ function rSet() {
           : currentUser.provider === "local"
             ? "Local Device Account"
             : "Guest Mode (Device Only)";
+    const isGuest = currentUser.provider === "guest";
+    $("#openAuthBtn").hidden = !isGuest;
+    $("#logoutBtn").hidden = isGuest;
     $("#setUserMeta").textContent = currentUser.email
       ? `${currentUser.email} · ${modeLabel}`
       : modeLabel;
@@ -2697,6 +2700,13 @@ function updateHeaderUserChip() {
     return;
   }
   chip.hidden = false;
+  if (currentUser.provider === "guest") {
+    av.textContent = "👤";
+    nm.textContent = "Sign In";
+    chip.title = "Sign In or Sync with Google";
+    return;
+  }
+  chip.title = "Account & Settings";
   const initials = (currentUser.name || "G")
     .split(/\s+/)
     .map((s) => s[0])
@@ -2726,15 +2736,31 @@ function setAuthMode(mode) {
 function hideBootLoader() {
   const loader = $("#appLoader");
   if (!loader) return;
-  setTimeout(() => loader.classList.add("out"), 320);
+  setTimeout(() => loader.classList.add("out"), 280);
+}
+
+function migrateGuestDataIfEmpty(targetUid) {
+  if (!targetUid || targetUid === "guest") return;
+  const guestRaw = localStorage.getItem("ex.u.guest");
+  if (!guestRaw) return;
+  try {
+    const guestData = JSON.parse(guestRaw);
+    if (!S.tx.length && Array.isArray(guestData.tx) && guestData.tx.length) {
+      S.tx = guestData.tx;
+      if (Array.isArray(guestData.goals) && !S.goals.length) S.goals = guestData.goals;
+      if (Array.isArray(guestData.udhar) && !S.udhar.length) S.udhar = guestData.udhar;
+      if (guestData.cfg?.budget && !S.cfg.budget) S.cfg.budget = guestData.cfg.budget;
+      save();
+    }
+  } catch (e) {}
 }
 
 function enterAuthenticatedApp(user) {
   currentUser = user;
   saveSession(user);
   loadUserData(user.uid);
-  $d.body.classList.remove("auth-locked");
-  $("#authGate").hidden = true;
+  migrateGuestDataIfEmpty(user.uid);
+  if ($("#authDialog")?.open) $("#authDialog").close();
   updateHeaderUserChip();
   applyPrivacy();
   theme();
@@ -2756,18 +2782,13 @@ function enterAuthenticatedApp(user) {
   hideBootLoader();
 }
 
-function showAuthGate() {
-  stopFirestoreSync();
-  currentUser = null;
-  saveSession(null);
-  updateHeaderUserChip();
-  $d.body.classList.remove("privacy-on");
-  $d.body.classList.add("auth-locked");
-  $("#authGate").hidden = false;
+function openAuthModal() {
+  setAuthMode("login");
+  $("#authErr").textContent = "";
   $("#authProviderHint").textContent = hasFirebaseConfig()
-    ? "Firebase Cloud Auth connected — Google Sign-In & Email ready."
-    : "Local Email & Guest mode active. Add Firebase config in auth-config.js anytime for live Google Sign-In.";
-  hideBootLoader();
+    ? "Google Sign-In & Cloud Email Sync ready."
+    : "Local Email & Guest mode active. Add Firebase config in auth-config.js for Google Sign-In.";
+  $("#authDialog").showModal();
 }
 
 function loadScript(src) {
@@ -3360,7 +3381,24 @@ $("#googleAuthBtn").onclick = async () => {
     "Live Google Sign-In ke liye auth-config.js mein apna Firebase Web Config add karo (ya abhi Email Sign Up / Guest use karo).";
 };
 
-$("#guestAuthBtn").onclick = () => {
+$("#closeAuthBtn").onclick = () => {
+  $("#authDialog").close();
+};
+
+$("#openAuthBtn").onclick = () => openAuthModal();
+
+$("#userChip").onclick = () => {
+  if (!currentUser || currentUser.provider === "guest") openAuthModal();
+  else setTab("set");
+};
+
+$("#logoutBtn").onclick = async () => {
+  stopFirestoreSync();
+  if (firebaseAuth) {
+    try {
+      await firebaseAuth.signOut();
+    } catch (e) {}
+  }
   enterAuthenticatedApp({
     uid: "guest",
     name: "Guest",
@@ -3368,18 +3406,7 @@ $("#guestAuthBtn").onclick = () => {
     photo: "",
     provider: "guest",
   });
-};
-
-$("#userChip").onclick = () => setTab("set");
-
-$("#logoutBtn").onclick = async () => {
-  if (firebaseAuth) {
-    try {
-      await firebaseAuth.signOut();
-    } catch (e) {}
-  }
-  showAuthGate();
-  toast("Signed out");
+  toast("Signed out (Guest mode active)");
 };
 
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -3391,16 +3418,28 @@ systemTheme.addEventListener?.("change", () => {
 });
 
 async function bootstrap() {
-  $d.body.classList.add("auth-locked");
   theme();
   setAuthMode("login");
-  firebaseAuth = await initFirebaseIfConfigured();
 
   let savedSession = null;
   try {
     savedSession = JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || "null");
   } catch (e) {}
 
+  const guestUser = {
+    uid: "guest",
+    name: "Guest",
+    email: "",
+    photo: "",
+    provider: "guest",
+  };
+
+  // Boot immediately into saved local/guest session so there is zero login wall on /
+  enterAuthenticatedApp(
+    savedSession && savedSession.uid ? savedSession : guestUser,
+  );
+
+  firebaseAuth = await initFirebaseIfConfigured();
   if (firebaseAuth) {
     firebaseAuth.onAuthStateChanged((fbUser) => {
       if (fbUser) {
@@ -3413,19 +3452,8 @@ async function bootstrap() {
             ? "google"
             : "firebase",
         });
-      } else if (savedSession?.provider === "guest") {
-        enterAuthenticatedApp(savedSession);
-      } else {
-        showAuthGate();
       }
     });
-    return;
-  }
-
-  if (savedSession && savedSession.uid) {
-    enterAuthenticatedApp(savedSession);
-  } else {
-    showAuthGate();
   }
 }
 

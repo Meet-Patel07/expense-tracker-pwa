@@ -1461,13 +1461,6 @@ select:focus-visible {
 }
 
 /* ---- Phase 2: Loader, Auth, Wallets, Goals, Udhar & Interactive Reports ---- */
-body.auth-locked > header,
-body.auth-locked > main,
-body.auth-locked > #fab,
-body.auth-locked > #nav {
-  display: none !important;
-}
-
 .app-loader {
   position: fixed;
   inset: 0;
@@ -1547,22 +1540,8 @@ body.auth-locked > #nav {
   }
 }
 
-.auth-gate {
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: 20px 16px;
-  background:
-    radial-gradient(circle at top right, rgba(139, 92, 246, 0.22), transparent 55%),
-    radial-gradient(circle at bottom left, rgba(99, 102, 241, 0.18), transparent 55%),
-    var(--bg);
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 420px;
-  padding: 22px 18px;
+.auth-dialog {
+  max-width: 440px;
 }
 
 .auth-brand {
@@ -1581,15 +1560,20 @@ body.auth-locked > #nav {
   font-size: 1.35rem;
 }
 
-.auth-card label {
-  display: block;
-  font-size: 0.82rem;
-  color: var(--mut);
-  margin-top: 10px;
+.auth-dialog #authSubmit {
+  margin-top: 12px;
 }
 
-.auth-card #authSubmit {
-  margin-top: 12px;
+.g-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.82rem;
+  color: #fff;
+  background: linear-gradient(135deg, #4285f4, #34a853 50%, #fbbc05 75%, #ea4335);
 }
 
 .auth-or {
