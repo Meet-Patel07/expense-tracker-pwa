@@ -1541,12 +1541,12 @@ select:focus-visible {
 }
 
 .auth-dialog {
-  max-width: 440px;
+  max-width: 420px;
 }
 
 .auth-brand {
   text-align: center;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .auth-brand .loader-logo {
@@ -1560,10 +1560,6 @@ select:focus-visible {
   font-size: 1.35rem;
 }
 
-.auth-dialog #authSubmit {
-  margin-top: 12px;
-}
-
 .g-badge {
   width: 22px;
   height: 22px;
@@ -1572,25 +1568,8 @@ select:focus-visible {
   place-items: center;
   font-weight: 800;
   font-size: 0.82rem;
-  color: #fff;
-  background: linear-gradient(135deg, #4285f4, #34a853 50%, #fbbc05 75%, #ea4335);
-}
-
-.auth-or {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 14px 0;
-  color: var(--mut);
-  font-size: 0.75rem;
-}
-
-.auth-or::before,
-.auth-or::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
+  color: #4285f4;
+  background: #fff;
 }
 
 .google-btn {
@@ -1600,7 +1579,6 @@ select:focus-visible {
   justify-content: center;
   gap: 10px;
   font-weight: 600;
-  background: var(--card);
 }
 
 .auth-guest-btn {

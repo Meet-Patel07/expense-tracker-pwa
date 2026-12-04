@@ -1,7 +1,6 @@
 const $ = (s) => $d.querySelector(s),
   $d = document;
 const LEGACY_KEY = "ex.v1",
-  AUTH_USERS_KEY = "ex.auth.users.v1",
   AUTH_SESSION_KEY = "ex.auth.session.v1",
   WALLETS = [
     { id: "upi", label: "UPI", icon: "📱" },
@@ -29,7 +28,6 @@ const walletInfo = (id) =>
 let KEY = LEGACY_KEY;
 let S = { cats: [], tx: [], goals: [], udhar: [], cfg: {}, updatedAt: 0 };
 let currentUser = null;
-let authMode = "login";
 let planTab = "budgets";
 let selectedRepDay = null;
 let selectedHeatmapDay = null;
@@ -2655,36 +2653,6 @@ function hasFirebaseConfig() {
   return Boolean(cfg && cfg.apiKey && cfg.authDomain && cfg.projectId);
 }
 
-async function hashPassword(password, salt) {
-  const text = `${salt}:${password}`;
-  if (window.crypto?.subtle) {
-    const bytes = new TextEncoder().encode(text);
-    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16);
-}
-
-function getLocalUsers() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || "[]");
-    return Array.isArray(arr) ? arr : [];
-  } catch (e) {
-    return [];
-  }
-}
-
-function saveLocalUsers(users) {
-  localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
-}
-
 function saveSession(user) {
   if (user) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
   else localStorage.removeItem(AUTH_SESSION_KEY);
@@ -2717,20 +2685,6 @@ function updateHeaderUserChip() {
     ? `<img src="${esc(currentUser.photo)}" alt="" />`
     : esc(initials);
   nm.textContent = (currentUser.name || "Guest").split(" ")[0];
-}
-
-function setAuthMode(mode) {
-  authMode = mode === "signup" ? "signup" : "login";
-  $d.querySelectorAll("#authMode button").forEach((b) =>
-    b.classList.toggle("on", b.dataset.mode === authMode),
-  );
-  $("#authNameWrap").hidden = authMode !== "signup";
-  $("#authName").required = authMode === "signup";
-  $("#authPass").autocomplete =
-    authMode === "signup" ? "new-password" : "current-password";
-  $("#authSubmit").textContent =
-    authMode === "signup" ? "Create Account" : "Log In";
-  $("#authErr").textContent = "";
 }
 
 function hideBootLoader() {
@@ -2783,11 +2737,10 @@ function enterAuthenticatedApp(user) {
 }
 
 function openAuthModal() {
-  setAuthMode("login");
   $("#authErr").textContent = "";
   $("#authProviderHint").textContent = hasFirebaseConfig()
-    ? "Google Sign-In & Cloud Email Sync ready."
-    : "Local Email & Guest mode active. Add Firebase config in auth-config.js for Google Sign-In.";
+    ? "Uses official Google Sign-In via Firebase — your password is never entered on this site."
+    : "Guest mode active. Add Firebase config in auth-config.js to enable Google Sign-In.";
   $("#authDialog").showModal();
 }
 
@@ -3265,98 +3218,6 @@ onElement("#xShare", "click", async () => {
   }
 });
 
-$d.querySelectorAll("#authMode button").forEach((b) => {
-  b.onclick = () => setAuthMode(b.dataset.mode);
-});
-
-$("#authForm").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  $("#authErr").textContent = "";
-  const email = $("#authEmail").value.trim().toLowerCase();
-  const password = $("#authPass").value;
-  const name = $("#authName").value.trim();
-
-  if (!email || password.length < 6) {
-    $("#authErr").textContent = "Valid email aur min 6-character password daalo.";
-    return;
-  }
-
-  if (firebaseAuth) {
-    try {
-      let cred;
-      if (authMode === "signup") {
-        cred = await firebaseAuth.createUserWithEmailAndPassword(email, password);
-        if (name) await cred.user.updateProfile({ displayName: name });
-      } else {
-        cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
-      }
-      const u = cred.user;
-      enterAuthenticatedApp({
-        uid: u.uid,
-        name: name || u.displayName || email.split("@")[0],
-        email: u.email,
-        photo: u.photoURL || "",
-        provider: "firebase",
-      });
-      return;
-    } catch (err) {
-      $("#authErr").textContent = err.message || "Authentication failed.";
-      return;
-    }
-  }
-
-  const users = getLocalUsers();
-  if (authMode === "signup") {
-    if (!name) {
-      $("#authErr").textContent = "Please enter your name.";
-      return;
-    }
-    if (users.some((u) => u.email === email)) {
-      $("#authErr").textContent = "Is email se account already bana hai. Log In try karo.";
-      return;
-    }
-    const salt = uid();
-    const passHash = await hashPassword(password, salt);
-    const newUser = {
-      uid: `loc_${uid()}`,
-      name,
-      email,
-      salt,
-      passHash,
-      createdAt: Date.now(),
-    };
-    users.push(newUser);
-    saveLocalUsers(users);
-    enterAuthenticatedApp({
-      uid: newUser.uid,
-      name: newUser.name,
-      email: newUser.email,
-      photo: "",
-      provider: "local",
-    });
-    toast(`Welcome, ${newUser.name}! 🎉`);
-  } else {
-    const existing = users.find((u) => u.email === email);
-    if (!existing) {
-      $("#authErr").textContent = "Account nahi mila. Pehle Sign Up karo.";
-      return;
-    }
-    const checkHash = await hashPassword(password, existing.salt);
-    if (checkHash !== existing.passHash) {
-      $("#authErr").textContent = "Password galat hai.";
-      return;
-    }
-    enterAuthenticatedApp({
-      uid: existing.uid,
-      name: existing.name,
-      email: existing.email,
-      photo: "",
-      provider: "local",
-    });
-    toast(`Welcome back, ${existing.name}!`);
-  }
-});
-
 $("#googleAuthBtn").onclick = async () => {
   $("#authErr").textContent = "";
   if (firebaseAuth) {
@@ -3378,7 +3239,7 @@ $("#googleAuthBtn").onclick = async () => {
     }
   }
   $("#authErr").textContent =
-    "Live Google Sign-In ke liye auth-config.js mein apna Firebase Web Config add karo (ya abhi Email Sign Up / Guest use karo).";
+    "Google Sign-In ke liye auth-config.js mein apna Firebase Web Config add karo (ya Guest mode use karo).";
 };
 
 $("#closeAuthBtn").onclick = () => {
@@ -3419,7 +3280,6 @@ systemTheme.addEventListener?.("change", () => {
 
 async function bootstrap() {
   theme();
-  setAuthMode("login");
 
   let savedSession = null;
   try {

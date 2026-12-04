@@ -679,37 +679,15 @@
       <div class="auth-brand">
         <div class="loader-logo">💰</div>
         <h2>Cloud Sync & Account</h2>
-        <p class="sub">Apna data sync karne ke liye Google ya Email se sign in karo.</p>
+        <p class="sub">Apna data phone aur laptop par sync karne ke liye Google se sign in karo.</p>
       </div>
 
-      <button type="button" id="googleAuthBtn" class="google-btn">
+      <button type="button" id="googleAuthBtn" class="google-btn pri">
         <span class="g-badge" aria-hidden="true">G</span>
         <span>Continue with Google</span>
       </button>
 
-      <div class="auth-or"><span>OR</span></div>
-
-      <div class="seg" id="authMode">
-        <button type="button" data-mode="login" class="on">Log In</button>
-        <button type="button" data-mode="signup">Sign Up</button>
-      </div>
-
-      <form id="authForm">
-        <label id="authNameWrap" hidden>
-          Full Name
-          <input id="authName" type="text" autocomplete="name" placeholder="Meet Patel" />
-        </label>
-        <label>
-          Email
-          <input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com" />
-        </label>
-        <label>
-          Password
-          <input id="authPass" type="password" autocomplete="current-password" required minlength="6" placeholder="Min 6 characters" />
-        </label>
-        <p class="err" id="authErr"></p>
-        <button type="submit" id="authSubmit" class="pri wide">Log In</button>
-      </form>
+      <p class="err" id="authErr"></p>
 
       <button type="button" id="closeAuthBtn" class="ghost wide auth-guest-btn">
         Stay offline as Guest
