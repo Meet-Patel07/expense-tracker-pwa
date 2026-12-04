@@ -120,6 +120,7 @@ function loadUserData(userId) {
   ensureDefaultState();
   ensureIncomeCategories();
   ensureDefaultPresets();
+  const repaired = repairOrphanedCategories();
   tab = ["home", "tx", "bud", "rep", "set"].includes(S.cfg.lastTab)
     ? S.cfg.lastTab
     : "home";
@@ -127,7 +128,7 @@ function loadUserData(userId) {
   selectedRepDay = null;
   selectedHeatmapDay = null;
   selectedRepCat = null;
-  save(true);
+  save(!repaired);
 }
 
 let tab = "home",
@@ -2589,6 +2590,8 @@ $("#file").onchange = async (e) => {
       S.cfg = Object.assign(S.cfg, d.cfg);
       ensureDefaultState();
       ensureIncomeCategories();
+      ensureDefaultPresets();
+      repairOrphanedCategories();
       runRec();
       save();
       theme();
@@ -2770,6 +2773,70 @@ function hideBootLoader() {
   setTimeout(() => loader.classList.add("out"), 280);
 }
 
+function repairOrphanedCategories() {
+  const validIds = new Set(S.cats.map((c) => c.id));
+  const legacyCatById = new Map();
+  ["ex.u.guest", LEGACY_KEY].forEach((k) => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(k) || "null");
+      if (Array.isArray(parsed?.cats)) {
+        parsed.cats.forEach((c) => {
+          if (c && c.id && !legacyCatById.has(c.id)) legacyCatById.set(c.id, c);
+        });
+      }
+    } catch (e) {}
+  });
+
+  const resolveReplacementCat = (oldCatId, note, type) => {
+    const tType = type === "inc" ? "inc" : "exp";
+    const oldCat = legacyCatById.get(oldCatId);
+    if (oldCat) {
+      const byName = S.cats.find(
+        (c) =>
+          c.type === oldCat.type &&
+          c.name.trim().toLowerCase() === oldCat.name.trim().toLowerCase(),
+      );
+      if (byName) return byName.id;
+      const cloned = { ...oldCat };
+      S.cats.push(cloned);
+      validIds.add(cloned.id);
+      return cloned.id;
+    }
+    const fromNote = suggestCategoryFromNote(note, tType);
+    if (fromNote) return fromNote;
+    const fallback =
+      findCategoryByHint(["other"], tType) ||
+      S.cats.find((c) => c.type === tType);
+    return fallback ? fallback.id : oldCatId;
+  };
+
+  let changed = false;
+  S.tx.forEach((t) => {
+    if (t.type === "xfer") return;
+    if (!validIds.has(t.cat)) {
+      const nextCat = resolveReplacementCat(t.cat, t.note, t.type);
+      if (nextCat && nextCat !== t.cat) {
+        t.cat = nextCat;
+        changed = true;
+      }
+    }
+  });
+
+  if (Array.isArray(S.cfg?.presets)) {
+    S.cfg.presets.forEach((p) => {
+      if (!validIds.has(p.catId)) {
+        const nextCat = resolveReplacementCat(p.catId, p.label, "exp");
+        if (nextCat && nextCat !== p.catId) {
+          p.catId = nextCat;
+          changed = true;
+        }
+      }
+    });
+  }
+
+  return changed;
+}
+
 function migrateGuestDataIfEmpty(targetUid) {
   if (!targetUid || targetUid === "guest") return;
   const guestRaw = localStorage.getItem("ex.u.guest");
@@ -2777,10 +2844,37 @@ function migrateGuestDataIfEmpty(targetUid) {
   try {
     const guestData = JSON.parse(guestRaw);
     if (!S.tx.length && Array.isArray(guestData.tx) && guestData.tx.length) {
-      S.tx = guestData.tx;
+      const catIdMap = new Map();
+      if (Array.isArray(guestData.cats)) {
+        guestData.cats.forEach((gc) => {
+          const match = S.cats.find(
+            (c) =>
+              c.type === gc.type &&
+              c.name.trim().toLowerCase() === gc.name.trim().toLowerCase(),
+          );
+          if (match) {
+            catIdMap.set(gc.id, match.id);
+          } else {
+            const copy = { ...gc };
+            S.cats.push(copy);
+            catIdMap.set(gc.id, copy.id);
+          }
+        });
+      }
+      S.tx = guestData.tx.map((t) => ({
+        ...t,
+        cat: t.type === "xfer" ? t.cat : catIdMap.get(t.cat) || t.cat,
+      }));
       if (Array.isArray(guestData.goals) && !S.goals.length) S.goals = guestData.goals;
       if (Array.isArray(guestData.udhar) && !S.udhar.length) S.udhar = guestData.udhar;
       if (guestData.cfg?.budget && !S.cfg.budget) S.cfg.budget = guestData.cfg.budget;
+      if (Array.isArray(guestData.cfg?.presets)) {
+        S.cfg.presets = guestData.cfg.presets.map((p) => ({
+          ...p,
+          catId: catIdMap.get(p.catId) || p.catId,
+        }));
+      }
+      repairOrphanedCategories();
       save();
     }
   } catch (e) {}
@@ -2987,7 +3081,8 @@ async function startFirestoreSync() {
         ensureDefaultState();
         ensureIncomeCategories();
         ensureDefaultPresets();
-        save(true);
+        const repaired = repairOrphanedCategories();
+        save(!repaired);
         applyingRemote = false;
         applyPrivacy();
         theme();
@@ -3015,7 +3110,8 @@ async function startFirestoreSync() {
           ensureDefaultState();
           ensureIncomeCategories();
           ensureDefaultPresets();
-          save(true);
+          const repairedSnap = repairOrphanedCategories();
+          save(!repairedSnap);
           applyingRemote = false;
           applyPrivacy();
           theme();
