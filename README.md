@@ -19,18 +19,18 @@ Live Demo: https://lifeexpense-tracker.netlify.app/
 - **1-Line Magic Quick Bar & Voice Input:** Type `"swiggy 240 upi"`, `"chai 20 cash"`, or paste a **Bank/UPI SMS** (`"Paid Rs. 240.00 to Swiggy via UPI"`) to auto-extract amount, category, wallet, and note.
 - **Custom Quick-Log Shortcuts:** 1-tap daily presets (`☕ Chai`, `🛺 Auto`, `🍽️ Lunch`, `🛒 Groceries`, `↻ Repeat Last`) + customizable shortcuts (`⚙️ Edit`) with anti-double-tap guard.
 - **Daily Pulse & Streaks:** Live `Today's Spend`, `Safe / day` allowance, `🔥 Daily Streak`, `No-Spend Day` toggle, and smart month-over-month insights.
-- **Fast Entry Modal:** Auto-focused amount with `+20/+50/+100/+500` chips, inline math (`120+45`), smart note auto-category, and **🍕 Split Bill with Friends** (auto-logs your share + Udhar).
+- **Fast Entry Modal:** Auto-focused amount with `+20/+50/+100/+500` chips, inline math (`120+45`), smart note auto-category, **🍕 Split Bill with Friends** (auto-logs your share + Udhar), and **📎 Compressed Receipt Photo** attachment + lightbox viewer.
 
 ### 💼 Wallets, Plan & Interactive Reports
 - **Wallets (`📱 UPI`, `💵 Cash`, `💳 Card`):** Opening balances, wallet-to-wallet `⇄ Transfers`, and wallet filters.
-- **Plan Tab (`🎯 Budgets` · `💎 Goals` · `🤝 Udhar`):** Monthly & per-category budgets, Savings Goals with 1-tap deposits, and Udhar/Split ledger with settle/reopen + Undo.
-- **Interactive Reports:** Spend Heatmap Calendar, Daily Spending chart with **Daily Budget Pace Line**, tap-to-inspect category & day breakdowns, Wallet Split, and Top Spends.
-- **Activity Power Tools:** Swipe left to delete / swipe right to repeat today, multi-select bulk delete, collapsible advanced filters.
+- **Plan Tab (`🎯 Budgets` · `💎 Goals` · `🤝 Udhar`):** Monthly & per-category budgets, Savings Goals with 1-tap deposits, and Udhar/Split ledger with **📲 WhatsApp Remind**, **Wallet-Linked Settlement**, and clean Reopen/Undo.
+- **Interactive Reports:** **💯 Financial Health Score (0–100)** with **End-of-Month Spend Forecast**, Spend Heatmap Calendar, Daily Spending chart with **Daily Budget Pace Line**, tap-to-inspect category & day breakdowns, **🏷️ Trip & Event `#tags`**, Wallet Split, and Top Spends.
+- **Activity Power Tools:** Swipe left to delete / swipe right to repeat today, multi-select bulk delete, clickable `#tag` pills & filter banner, collapsible advanced filters.
 
-### 🔒 Cloud Sync, Privacy & Exports
+### 🔒 Cloud Sync, Privacy & Imports/Exports
 - **Optional Google Sign-In & Firestore Sync:** Start instantly offline as Guest or sign in with Google (`auth-config.js`) for cross-device Firestore sync.
-- **Privacy & Security:** Header **👁️ Privacy Blur**, optional **4-Digit App PIN Lock**, and **English / Hinglish / ગુજરાતી** language toggle.
-- **Exports & Offline PWA:** Statement-grade **PDF Export** (All Time or Selected Month), **CSV Export**, JSON Backup/Restore, WhatsApp-ready Summary Share, and Network-First Service Worker (`sw.js`).
+- **Privacy & Security:** Header **👁️ Privacy Blur**, optional **4-Digit App PIN Lock** with **Auto-Lock on Tab Return**, and full **English / Hinglish / ગુજરાતી** localization.
+- **Imports, Exports & Offline PWA:** Smart **📥 CSV Import** (with preview for app exports & bank CSVs), statement-grade **PDF Export** (All Time or Selected Month), **CSV Export**, JSON Backup/Restore, WhatsApp-ready Summary Share, and Network-First Service Worker (`sw.js`).
 
 ---
 

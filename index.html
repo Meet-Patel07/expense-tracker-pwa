@@ -148,11 +148,11 @@
 
         <div class="wallet-strip" id="hWallets"></div>
 
-        <h3>Top spending</h3>
+        <h3 data-i18n="topSpending">Top spending</h3>
         <div class="card" id="hTop"></div>
 
         <div class="section-head">
-          <h3>Recent</h3>
+          <h3 data-i18n="recent">Recent</h3>
           <button
             id="hFilterToggle"
             type="button"
@@ -222,7 +222,7 @@
           No transactions match these filters.
         </p>
 
-        <p id="hEmpty" class="empty" hidden>
+        <p id="hEmpty" class="empty" data-i18n="emptyHome" hidden>
           No transactions yet. Tap ＋ to add your first one.
         </p>
       </section>
@@ -266,6 +266,10 @@
               <option value="upi">📱 UPI</option>
               <option value="cash">💵 Cash</option>
               <option value="card">💳 Card</option>
+            </select>
+
+            <select id="txTag" aria-label="Filter by tag">
+              <option value="all">All #tags</option>
             </select>
 
             <select id="txSort" aria-label="Sort transactions">
@@ -315,8 +319,9 @@
           </p>
         </details>
 
+        <div id="txTagBanner" class="tag-banner" hidden></div>
         <div id="txl"></div>
-        <p id="tEmpty" class="empty" hidden>No transactions found.</p>
+        <p id="tEmpty" class="empty" data-i18n="emptyTx" hidden>No transactions found.</p>
       </section>
       <section id="t-bud" hidden>
         <div class="seg" id="planMode">
@@ -371,20 +376,20 @@
             </div>
           </div>
           <div class="category-section-heading">
-            <h3>Category budgets</h3>
+            <h3 data-i18n="catBudgets">Category budgets</h3>
             <button id="addC" type="button" class="pri category-add-btn">
               + Add Category
             </button>
           </div>
           <ul id="bl" class="list"></ul>
-          <h3>Income categories</h3>
+          <h3 data-i18n="incCats">Income categories</h3>
           <ul id="il" class="list"></ul>
         </div>
 
         <div id="p-goals" hidden>
           <div class="card plan-summary" id="goalsSummary"></div>
           <div class="category-section-heading">
-            <h3>Savings Goals</h3>
+            <h3 data-i18n="savGoals">Savings Goals</h3>
             <button id="addGoalBtn" type="button" class="pri category-add-btn">
               + New Goal
             </button>
@@ -402,7 +407,7 @@
             <span><b id="uNet"></b>Net Udhar</span>
           </div>
           <div class="category-section-heading">
-            <h3>Udhar & Split Ledger</h3>
+            <h3 data-i18n="udharLedger">Udhar & Split Ledger</h3>
             <button id="addUdharBtn" type="button" class="pri category-add-btn">
               + Add Udhar
             </button>
@@ -418,7 +423,8 @@
           <span><b id="pS"></b>Spent</span><span><b id="pA"></b>Avg / day</span
           ><span><b id="pV"></b>Saved</span>
         </div>
-        <h3>Spending by category</h3>
+        <div class="card health-card" id="repHealth" hidden></div>
+        <h3 data-i18n="spendByCat">Spending by category</h3>
         <div class="filter-panel">
           <div class="filter-grid">
             <select id="repSort" aria-label="Sort spending categories">
@@ -457,11 +463,13 @@
           </div>
           <div id="dayInspector" class="inspector-card" hidden></div>
         </div>
-        <h3>By wallet</h3>
+        <h3 data-i18n="byWallet">By wallet</h3>
         <div class="card" id="repWallets"></div>
-        <h3>Top spends</h3>
+        <h3 data-i18n="topSpends">Top spends</h3>
         <div class="card" id="repMerchants"></div>
-        <h3>Last 6 months</h3>
+        <h3 data-i18n="tripTags">Trip & event tags</h3>
+        <div class="card" id="repTags"></div>
+        <h3 data-i18n="last6Mo">Last 6 months</h3>
         <div class="card">
           <div id="trend"></div>
           <div class="lg"><span>🟢 Income</span><span>🟣 Spent</span></div>
@@ -522,6 +530,10 @@
             <span>App 4-digit PIN lock</span>
             <button id="pinSetupBtn" type="button" class="toggle-pill">Set PIN</button>
           </div>
+          <div class="set" id="autoLockRow">
+            <span>Auto-lock on tab return</span>
+            <button id="autoLockToggle" type="button" class="toggle-pill">Off</button>
+          </div>
           <div class="set">
             <span>Daily 9 PM check-in reminder</span>
             <button id="remToggle" type="button" class="toggle-pill">Off</button>
@@ -536,11 +548,13 @@
           <div class="btns">
             <button id="xShare" type="button">📤 Share Summary</button
             ><button id="xCsv" type="button">📊 Export CSV</button
+            ><button id="iCsv" type="button">📥 Import CSV</button
             ><button id="xPdf" type="button">⬇ Export PDF</button
             ><button id="xBk">⬆ Backup</button
             ><button id="iBk">⬇ Restore</button
             ><button id="clrT" class="danger">🗑 Delete all transactions</button
-            ><input id="file" type="file" accept=".json" hidden />
+            ><input id="file" type="file" accept=".json" hidden
+            /><input id="csvFile" type="file" accept=".csv,text/csv" hidden />
           </div>
           <p class="sub">
             All data is stored only on this device. Export a backup now and
@@ -644,6 +658,19 @@
               <label>Friend(s)<input id="xSplitWith" placeholder="Friends" /></label>
             </div>
             <p class="m2" id="xSplitPreview"></p>
+          </div>
+        </div>
+        <div class="receipt-box" id="xReceiptBox">
+          <div class="receipt-head">
+            <span>📎 Receipt photo</span>
+            <label class="receipt-pick">
+              <input id="xReceiptInput" type="file" accept="image/*" hidden />
+              <span id="xReceiptBtnText">Attach image</span>
+            </label>
+          </div>
+          <div id="xReceiptPrevWrap" class="receipt-prev-wrap" hidden>
+            <img id="xReceiptPrev" alt="Receipt preview" />
+            <button id="xReceiptClear" type="button" class="danger-link">✕ Remove</button>
           </div>
         </div>
         <p class="err" id="xE"></p>
@@ -782,6 +809,50 @@
           <button value="save" class="pri">Save</button>
           <button value="cancel" formnovalidate>Cancel</button>
         </div>
+      </form>
+    </dialog>
+    <dialog id="duSettle">
+      <form id="fuSettle" method="dialog">
+        <h3>🤝 Settle Udhar</h3>
+        <p class="sub" id="uSettleInfo"></p>
+        <label class="check-row">
+          <input id="uSettleLog" type="checkbox" checked />
+          <span id="uSettleLogLabel">Also log this settlement in my wallet</span>
+        </label>
+        <div id="uSettleWalletWrap">
+          <label>
+            Wallet
+            <select id="uSettleWallet">
+              <option value="upi">📱 UPI</option>
+              <option value="cash">💵 Cash</option>
+              <option value="card">💳 Card</option>
+            </select>
+          </label>
+        </div>
+        <div class="acts">
+          <button value="save" class="pri">Mark Settled</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dcsv">
+      <form id="fcsv" method="dialog">
+        <h3>📥 Import CSV</h3>
+        <p class="sub" id="csvSummary"></p>
+        <div id="csvPreview" class="csv-preview"></div>
+        <div class="acts">
+          <button id="csvConfirmBtn" value="save" class="pri">Import Rows</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dImg" class="img-dialog">
+      <form method="dialog">
+        <div class="img-dialog-bar">
+          <b>📎 Receipt</b>
+          <button value="close" class="close-x" aria-label="Close">✕</button>
+        </div>
+        <img id="dImgEl" alt="Transaction receipt" />
       </form>
     </dialog>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>

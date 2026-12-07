@@ -42,6 +42,10 @@ let pinBuffer = "";
 let pinFirstEntry = "";
 let firebaseAuth = null;
 let firestoreDb = null;
+let draftReceipt = "";
+let settlingUdharId = "";
+let pendingCsvRows = [];
+let hiddenAt = 0;
 let firestoreUnsubs = [];
 let firestorePersistenceTried = false;
 let cloudShadow = null;
@@ -70,6 +74,7 @@ function ensureDefaultState() {
       presets: null,
       walletOpening: { upi: 0, cash: 0, card: 0 },
       pinHash: "",
+      autoLock: false,
       lang: "en",
       pdfScope: "all",
     },
@@ -369,6 +374,12 @@ $("#undo").onclick = () => {
   $("#toast").classList.remove("show");
 };
 
+function extractTags(note) {
+  const matches = String(note || "").match(/(?:^|\s)(#[A-Za-z0-9_]{2,24})/g);
+  if (!matches) return [];
+  return [...new Set(matches.map((m) => m.trim().toLowerCase()))];
+}
+
 function trow(t, i, selectable = false) {
   const isXfer = t.type === "xfer";
   const c = isXfer
@@ -376,6 +387,7 @@ function trow(t, i, selectable = false) {
     : cat(t.cat);
   const w = walletInfo(t.wallet);
   const wTo = isXfer ? walletInfo(t.toWallet || "cash") : null;
+  const tags = extractTags(t.note);
   const li = $d.createElement("li");
   const inc = t.type === "inc";
   const isSel = selectable && selectedTxIds.has(t.id);
@@ -392,14 +404,23 @@ function trow(t, i, selectable = false) {
     <div class="b">
       <div class="t">${esc(
         t.note || (isXfer ? `${w.label} → ${wTo.label}` : c.name),
-      )}</div>
+      )}${tags
+        .map(
+          (tg) =>
+            `<button type="button" class="tag-pill" data-tag="${esc(tg)}">${esc(tg)}</button>`,
+        )
+        .join("")}</div>
       <div class="m">
         ${
           isXfer
             ? `${esc(w.icon)} ${esc(w.label)} → ${esc(wTo.icon)} ${esc(wTo.label)}`
             : `${esc(c.name)} · ${esc(w.icon)} ${esc(w.label)}`
         } · ${esc(formatTransactionDateTime(t))}
-        ${t.rep ? ` · 🔁 ${esc(t.rep)}` : ""}
+        ${t.rep ? ` · 🔁 ${esc(t.rep)}` : ""}${
+          t.receipt
+            ? ` <button type="button" class="receipt-badge" title="View receipt">📎 Receipt</button>`
+            : ""
+        }
       </div>
     </div>
 
@@ -483,6 +504,25 @@ function trow(t, i, selectable = false) {
     });
   }
 
+  li.querySelectorAll(".tag-pill[data-tag]").forEach((btn) => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      if (selectable) return;
+      fillTagFilter();
+      if ($("#txTag")) $("#txTag").value = btn.dataset.tag;
+      setTab("tx");
+    };
+  });
+
+  const recBadge = li.querySelector(".receipt-badge");
+  if (recBadge && t.receipt) {
+    recBadge.onclick = (ev) => {
+      ev.stopPropagation();
+      if (selectable) return;
+      openReceiptPreview(t.receipt);
+    };
+  }
+
   li.onclick = () => {
     if (selectable) {
       if (selectedTxIds.has(t.id)) selectedTxIds.delete(t.id);
@@ -511,6 +551,21 @@ function fillCategoryFilter(selector) {
       .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
       .join("");
 
+  select.value = [...select.options].some((option) => option.value === previous)
+    ? previous
+    : "all";
+}
+
+function fillTagFilter() {
+  const select = $("#txTag");
+  if (!select) return;
+  const previous = select.value;
+  const tagSet = new Set();
+  S.tx.forEach((t) => extractTags(t.note).forEach((tg) => tagSet.add(tg)));
+  const tags = [...tagSet].sort((a, b) => a.localeCompare(b));
+  select.innerHTML =
+    '<option value="all">All #tags</option>' +
+    tags.map((tg) => `<option value="${esc(tg)}">${esc(tg)}</option>`).join("");
   select.value = [...select.options].some((option) => option.value === previous)
     ? previous
     : "all";
@@ -889,6 +944,7 @@ function updateFilterBadges() {
   const txActive =
     $("#txCat").value !== "all" ||
     $("#txWallet").value !== "all" ||
+    ($("#txTag")?.value || "all") !== "all" ||
     $("#txSort").value !== "newest" ||
     $("#txFrom").value !== "" ||
     $("#txTo").value !== "" ||
@@ -1131,11 +1187,13 @@ function rHome() {
 }
 function rTx() {
   fillCategoryFilter("#txCat");
+  fillTagFilter();
 
   const q = $("#q").value.trim().toLowerCase();
   const type = $("#fT").value;
   const category = $("#txCat").value;
   const wallet = $("#txWallet").value;
+  const tag = $("#txTag")?.value || "all";
   const sort = $("#txSort").value;
   const from = $("#txFrom").value;
   const to = $("#txTo").value;
@@ -1150,12 +1208,29 @@ function rTx() {
     if (type !== "all" && t.type !== type) return false;
     if (category !== "all" && t.cat !== category) return false;
     if (wallet !== "all" && txWallet !== wallet) return false;
+    if (tag !== "all" && !extractTags(t.note).includes(tag)) return false;
     if (q && !searchableText.includes(q)) return false;
     if (from && t.date < from) return false;
     if (to && t.date > to) return false;
 
     return matchesAmountRange(t, "#txMin", "#txMax");
   });
+
+  const tagBanner = $("#txTagBanner");
+  if (tagBanner) {
+    if (tag !== "all") {
+      const tagSpent = sumT(rows, "exp");
+      const tagInc = sumT(rows, "inc");
+      tagBanner.hidden = false;
+      tagBanner.innerHTML = `<span>🏷️ <b>${esc(tag)}</b> · ${rows.length} entr${rows.length === 1 ? "y" : "ies"} · Spent <b>${money(tagSpent)}</b>${tagInc ? ` · In <b>${money(tagInc)}</b>` : ""}</span><button type="button" id="clearTagFilter">✕ Clear</button>`;
+      $("#clearTagFilter").onclick = () => {
+        $("#txTag").value = "all";
+        rTx();
+      };
+    } else {
+      tagBanner.hidden = true;
+    }
+  }
 
   rows = sortTransactions(rows, sort);
   lastRenderedTxIds = rows.map((t) => t.id);
@@ -1396,6 +1471,21 @@ function rGoals() {
   $("#goalsEmpty").hidden = goals.length > 0;
 }
 
+function openUdharSettleModal(u) {
+  settlingUdharId = u.id;
+  const isRec = u.type === "rec";
+  $("#uSettleInfo").textContent =
+    `${u.person} · ${isRec ? "Receiving" : "Paying"} ${money(u.amt)}`;
+  $("#uSettleLog").checked = true;
+  $("#uSettleWalletWrap").hidden = false;
+  $("#uSettleLogLabel").textContent = isRec
+    ? "Also add Income to my wallet"
+    : "Also add Expense to my wallet";
+  $("#uSettleWallet").value = "upi";
+  $("#duSettle").returnValue = "";
+  $("#duSettle").showModal();
+}
+
 function rUdhar() {
   const list = [...(S.udhar || [])].sort(
     (a, b) => Number(!!a.settled) - Number(!!b.settled) || b.date.localeCompare(a.date),
@@ -1418,6 +1508,11 @@ function rUdhar() {
   ul.innerHTML = "";
   list.forEach((u, i) => {
     const isRec = u.type === "rec";
+    const remMsg = isRec
+      ? `Hi ${u.person}, gentle reminder: ${money(u.amt)} is pending${u.note ? ` (${u.note})` : ""}. Please UPI when free!`
+      : `Hi ${u.person}, note: I need to pay you ${money(u.amt)}${u.note ? ` (${u.note})` : ""}.`;
+    const waHref = `https://wa.me/?text=${encodeURIComponent(remMsg)}`;
+    const settledVia = u.settled && u.settledWallet ? ` · ${walletInfo(u.settledWallet).label}` : "";
     const li = $d.createElement("li");
     li.className = "udhar-card" + (u.settled ? " settled" : "");
     li.style.setProperty("--i", Math.min(i, 8));
@@ -1426,7 +1521,7 @@ function rUdhar() {
         <div class="ic" style="background:${isRec ? "#10b98122" : "#ef444422"}">${isRec ? "🤝" : "💸"}</div>
         <div class="b">
           <div class="t">${esc(u.person)}</div>
-          <div class="m">${isRec ? "To receive" : "To pay"} · ${esc(fmtDay(u.date))}${u.note ? " · " + esc(u.note) : ""}</div>
+          <div class="m">${isRec ? "To receive" : "To pay"} · ${esc(fmtDay(u.date))}${u.note ? " · " + esc(u.note) : ""}${esc(settledVia)}</div>
         </div>
         <div class="r">
           <b class="${isRec ? "pos" : "danger-txt"}">${isRec ? "+" : "−"}${money(u.amt)}</b>
@@ -1434,23 +1529,133 @@ function rUdhar() {
       </div>
       <div class="udhar-actions">
         <button type="button" data-usettle="1">${u.settled ? "↻ Reopen" : "✔ Mark Settled"}</button>
+        ${!u.settled ? `<a class="udhar-remind" href="${waHref}" target="_blank" rel="noopener">📲 Remind</a>` : ""}
         <button type="button" data-uedit="1" style="margin-left:auto">Edit</button>
       </div>
     `;
     li.querySelector("button[data-usettle]").onclick = () => {
+      if (!u.settled) {
+        openUdharSettleModal(u);
+        return;
+      }
       const sn = snap();
-      u.settled = !u.settled;
-      u.settledAt = u.settled ? Date.now() : 0;
+      u.settled = false;
+      u.settledAt = 0;
+      if (u.settledTxId) {
+        S.tx = S.tx.filter((t) => t.id !== u.settledTxId);
+      }
+      u.settledWallet = "";
+      u.settledTxId = "";
       save();
-      haptic(12);
+      haptic(10);
       render();
-      toast(u.settled ? `Settled with ${u.person} ✔` : `Reopened ${u.person}`, sn);
+      toast(`Reopened ${u.person}`, sn);
     };
     li.querySelector("button[data-uedit]").onclick = () => editUdhar(u.id);
     ul.append(li);
   });
 
   $("#udharEmpty").hidden = list.length > 0;
+}
+
+function renderHealthAndForecast(l, E, I, B, dim, days) {
+  const box = $("#repHealth");
+  if (!box) return;
+  if (!l.length && !B) {
+    box.hidden = true;
+    return;
+  }
+
+  let savingsPts = 0;
+  if (I > 0) {
+    const rate = Math.max(0, Math.min(1, (I - E) / I));
+    savingsPts = Math.round(rate * 45);
+  } else if (B > 0) {
+    savingsPts = E <= B ? Math.round(((B - E) / B) * 35) : 0;
+  }
+
+  let budgetPts = B > 0 ? 35 : E > 0 ? 18 : 25;
+  if (B > 0 && E > B) {
+    budgetPts = Math.max(0, Math.round(35 - ((E - B) / B) * 50));
+  }
+
+  const streakCount = calcStreak().count;
+  const streakPts = Math.min(20, streakCount * 3);
+  const score = Math.min(100, Math.max(0, savingsPts + budgetPts + streakPts));
+  const tier =
+    score >= 75
+      ? { label: "Strong 🟢", cls: "good" }
+      : score >= 45
+        ? { label: "Steady 🟡", cls: "mid" }
+        : { label: "Watch out 🔴", cls: "low" };
+
+  const projSpend = off === 0 ? Math.round((E / Math.max(1, days)) * dim) : Math.round(E);
+  let tip = "Keep logging daily to grow your financial streak and insights.";
+  if (B > 0 && projSpend > B) {
+    tip = `At your current daily pace, month-end spend could reach ${money(projSpend)} (over ${money(B)} budget).`;
+  } else if (!B) {
+    tip = "Set a Monthly Budget in the Plan tab to unlock full budget discipline scoring.";
+  } else if (I > 0 && I - E < I * 0.2) {
+    tip = "Aim to save at least 20% of income this month to push your score above 75.";
+  }
+
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="health-head">
+      <div>
+        <small class="m">Financial Health Score</small>
+        <div class="health-score-wrap">
+          <span class="health-score ${tier.cls}">${score}</span>
+          <small>/ 100</small>
+        </div>
+      </div>
+      <span class="health-badge">${tier.label}</span>
+    </div>
+    <div class="health-metrics">
+      <div class="health-metric">
+        <small>${off === 0 ? "Projected month-end spend" : "Total month spend"}</small>
+        <b class="${B > 0 && projSpend > B ? "danger-txt" : ""}">${money(projSpend)}</b>
+      </div>
+      <div class="health-metric">
+        <small>Budget / Savings rate</small>
+        <b>${I > 0 ? `${Math.round(((I - E) / I) * 100)}% saved` : B > 0 ? `${Math.round((E / B) * 100)}% used` : "No budget"}</b>
+      </div>
+    </div>
+    <p class="health-tip">💡 ${esc(tip)}</p>
+  `;
+}
+
+function renderTagBreakdown(l) {
+  const box = $("#repTags");
+  if (!box) return;
+  const tagMap = new Map();
+  l.forEach((t) => {
+    if (t.type !== "exp") return;
+    extractTags(t.note).forEach((tg) => {
+      const cur = tagMap.get(tg) || { tag: tg, total: 0, count: 0 };
+      cur.total += t.amt;
+      cur.count += 1;
+      tagMap.set(tg, cur);
+    });
+  });
+  const rows = [...tagMap.values()].sort((a, b) => b.total - a.total).slice(0, 6);
+  if (!rows.length) {
+    box.innerHTML = '<p class="empty">Add #tags like #goa or #diwali in notes to group trip/event spend.</p>';
+    return;
+  }
+  box.innerHTML = rows
+    .map(
+      (r) =>
+        `<div class="merchant-row"><span><button type="button" class="tag-pill" data-rep-tag="${esc(r.tag)}">${esc(r.tag)}</button> <small>· ${r.count}×</small></span><b>${money(r.total)}</b></div>`,
+    )
+    .join("");
+  box.querySelectorAll("[data-rep-tag]").forEach((btn) => {
+    btn.onclick = () => {
+      fillTagFilter();
+      if ($("#txTag")) $("#txTag").value = btn.dataset.repTag;
+      setTab("tx");
+    };
+  });
 }
 
 function rRep() {
@@ -1467,6 +1672,7 @@ function rRep() {
   $("#pS").textContent = money(E);
   $("#pA").textContent = money(E / days);
   $("#pV").textContent = money(I - E);
+  renderHealthAndForecast(l, E, I, B, dim, days);
   const reportSort = $("#repSort").value;
 
   const rows = Object.entries(byCat(l));
@@ -1708,6 +1914,8 @@ function rRep() {
       : '<p class="empty">No expense entries this month.</p>';
   }
 
+  renderTagBreakdown(l);
+
   const T = [];
   for (let k = 5; k >= 0; k--) {
     const s = new Date(y, mo - k, 1),
@@ -1787,6 +1995,19 @@ const I18N = {
     todaySpent: "Today spent",
     safeDay: "Safe / day",
     avgDay: "Avg / day",
+    topSpending: "Top spending",
+    recent: "Recent",
+    emptyHome: "No transactions yet. Tap ＋ to add your first one.",
+    emptyTx: "No transactions found.",
+    catBudgets: "Category budgets",
+    incCats: "Income categories",
+    savGoals: "Savings Goals",
+    udharLedger: "Udhar & Split Ledger",
+    spendByCat: "Spending by category",
+    byWallet: "By wallet",
+    topSpends: "Top spends",
+    tripTags: "Trip & event tags",
+    last6Mo: "Last 6 months",
   },
   hinglish: {
     tabs: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
@@ -1799,6 +2020,19 @@ const I18N = {
     todaySpent: "Aaj spent",
     safeDay: "Safe / day",
     avgDay: "Avg / day",
+    topSpending: "Sabse zyada kharch",
+    recent: "Haal hi ke hisab",
+    emptyHome: "Abhi koi entry nahi hai. ＋ dabakar shuru karo.",
+    emptyTx: "Koi transaction nahi mila.",
+    catBudgets: "Category budget",
+    incCats: "Aamdani categories",
+    savGoals: "Bachat Goals",
+    udharLedger: "Udhar aur Split Khata",
+    spendByCat: "Category ke hisab se kharch",
+    byWallet: "Wallet ke hisab se",
+    topSpends: "Top kharche",
+    tripTags: "Trip aur event #tags",
+    last6Mo: "Pichle 6 mahine",
   },
   gu: {
     tabs: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
@@ -1811,6 +2045,19 @@ const I18N = {
     todaySpent: "આજનો ખર્ચ",
     safeDay: "સેફ / દિવસ",
     avgDay: "સરેરાશ / દિવસ",
+    topSpending: "વધુ ખર્ચ",
+    recent: "તાજેતરના વ્યવહારો",
+    emptyHome: "હજી કોઈ વ્યવહાર નથી. ઉમેરવા માટે ＋ દબાવો.",
+    emptyTx: "કોઈ વ્યવહાર મળ્યો નથી.",
+    catBudgets: "કેટેગરી બજેટ",
+    incCats: "આવકની કેટેગરી",
+    savGoals: "બચત ગોલ્સ",
+    udharLedger: "ઉધાર અને સ્પ્લિટ ખાતું",
+    spendByCat: "કેટેગરી મુજબ ખર્ચ",
+    byWallet: "વોલેટ મુજબ ખર્ચ",
+    topSpends: "ટોપ ખર્ચ",
+    tripTags: "ટ્રિપ અને ઇવેન્ટ #ટેગ્સ",
+    last6Mo: "છેલ્લા 6 મહિના",
   },
 };
 
@@ -1832,6 +2079,10 @@ function applyLanguage() {
   if (balSm) balSm.textContent = dict.balLabel;
   const ql = $("#hQuickWrap .quick-head b");
   if (ql) ql.textContent = dict.quickLog;
+  $d.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.dataset.i18n;
+    if (dict[key]) el.textContent = dict[key];
+  });
 }
 
 function rSet() {
@@ -1843,6 +2094,12 @@ function rSet() {
     const hasPin = Boolean(S.cfg.pinHash);
     pinBtn.textContent = hasPin ? "PIN On 🔒 (Remove)" : "Set PIN";
     pinBtn.classList.toggle("on", hasPin);
+  }
+  const autoLockBtn = $("#autoLockToggle");
+  if (autoLockBtn) {
+    const autoOn = Boolean(S.cfg.pinHash) && Boolean(S.cfg.autoLock);
+    autoLockBtn.textContent = autoOn ? "On 🔒" : "Off";
+    autoLockBtn.classList.toggle("on", autoOn);
   }
   const remBtn = $("#remToggle");
   if (remBtn) {
@@ -1965,6 +2222,7 @@ onElement("#q", "input", render);
 onElement("#fT", "change", render);
 onElement("#txCat", "change", render);
 onElement("#txWallet", "change", render);
+onElement("#txTag", "change", render);
 onElement("#txSort", "change", render);
 onElement("#txFrom", "change", render);
 onElement("#txTo", "change", render);
@@ -1976,6 +2234,7 @@ onElement("#txReset", "click", () => {
   $("#fT").value = "all";
   $("#txCat").value = "all";
   $("#txWallet").value = "all";
+  if ($("#txTag")) $("#txTag").value = "all";
   $("#txSort").value = "newest";
   $("#txFrom").value = "";
   $("#txTo").value = "";
@@ -2128,6 +2387,76 @@ $("#xN")?.addEventListener("input", (ev) => {
     chips();
   }
 });
+function renderReceiptPreview() {
+  const wrap = $("#xReceiptPrevWrap");
+  const img = $("#xReceiptPrev");
+  const btnTxt = $("#xReceiptBtnText");
+  if (!wrap || !img) return;
+  if (draftReceipt) {
+    img.src = draftReceipt;
+    wrap.hidden = false;
+    if (btnTxt) btnTxt.textContent = "Change image";
+  } else {
+    img.removeAttribute("src");
+    wrap.hidden = true;
+    if (btnTxt) btnTxt.textContent = "Attach image";
+  }
+}
+
+function openReceiptPreview(dataUrl) {
+  if (!dataUrl || !$("#dImgEl") || !$("#dImg")) return;
+  $("#dImgEl").src = dataUrl;
+  $("#dImg").showModal();
+}
+
+function compressReceiptImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file"));
+      img.onload = () => {
+        const tryScale = (maxW, quality) => {
+          const scale = Math.min(1, maxW / Math.max(1, img.width));
+          const canvas = $d.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL("image/jpeg", quality);
+        };
+        let out = tryScale(640, 0.62);
+        if (out.length > 120000) out = tryScale(480, 0.45);
+        resolve(out.slice(0, 180000));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+onElement("#xReceiptInput", "change", async (ev) => {
+  const file = ev.target.files?.[0];
+  ev.target.value = "";
+  if (!file) return;
+  try {
+    draftReceipt = await compressReceiptImage(file);
+    renderReceiptPreview();
+  } catch (err) {
+    toast(err.message || "Could not attach image");
+  }
+});
+
+onElement("#xReceiptClear", "click", () => {
+  draftReceipt = "";
+  renderReceiptPreview();
+});
+
+onElement("#xReceiptPrev", "click", () => {
+  if (draftReceipt) openReceiptPreview(draftReceipt);
+});
+
 function editX(id, defaultType = "exp") {
   const t = id ? S.tx.find((x) => x.id === id) : null;
   if (id && !t) return;
@@ -2141,8 +2470,11 @@ function editX(id, defaultType = "exp") {
     date: off ? ymd(ms()) : ymd(new Date()),
     note: "",
     rep: "",
+    receipt: "",
   };
   xc = ed.cat;
+  draftReceipt = ed.receipt || "";
+  renderReceiptPreview();
   setT(ed.type);
   setW(ed.wallet || "upi");
   $("#xWFrom").value = ed.wallet || "card";
@@ -2192,6 +2524,8 @@ $("#fx").addEventListener("submit", (ev) => {
 $("#dx").addEventListener("close", () => {
   const r = $("#dx").returnValue,
     e = ed;
+  const recImg = draftReceipt;
+  draftReceipt = "";
   if (!e) return;
   ed = null;
   const sn = snap();
@@ -2211,6 +2545,7 @@ $("#dx").addEventListener("close", () => {
         note: $("#xN").value.trim(),
         rep: "",
         nxt: "",
+        receipt: recImg || "",
       });
     } else {
       const splitActive = xt === "exp" && $("#xSplitOn").checked;
@@ -2236,6 +2571,7 @@ $("#dx").addEventListener("close", () => {
         date: $("#xD").value,
         note: splitNote,
         rep: $("#xR").value,
+        receipt: recImg || "",
       });
 
       if (splitActive) {
@@ -3236,6 +3572,7 @@ function sanitizeDocForCloud(key, item, ts) {
       nxt: String(item.nxt || "").slice(0, 16),
       rday: Math.min(31, Math.max(0, Number(item.rday) || 0)),
       prevRep: String(item.prevRep || "").slice(0, 16),
+      receipt: String(item.receipt || "").slice(0, 180000),
       updatedAt: ts,
     };
   }
@@ -3261,6 +3598,10 @@ function sanitizeDocForCloud(key, item, ts) {
     note: String(item.note || "").slice(0, 300),
     settled: Boolean(item.settled),
     settledAt: Math.max(0, Number(item.settledAt) || 0),
+    settledWallet: ["", "upi", "cash", "card"].includes(item.settledWallet)
+      ? item.settledWallet
+      : "",
+    settledTxId: String(item.settledTxId || "").slice(0, 128),
     updatedAt: ts,
   };
 }
@@ -3283,6 +3624,7 @@ function sanitizeCfgForCloud(cfg) {
       card: Number(wo.card) || 0,
     },
     pinHash: String(c.pinHash || "").slice(0, 128),
+    autoLock: Boolean(c.autoLock),
     lang: String(c.lang || "en").slice(0, 16),
     pdfScope: String(c.pdfScope || "all").slice(0, 16),
   };
@@ -3836,6 +4178,215 @@ onElement("#xCsv", "click", () => {
   toast("Exported CSV 📊");
 });
 
+// ---- Smart CSV Import (RFC-4180 + Bank CSV support) ----
+function parseCsvText(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  const src = String(text || "").replace(/^\uFEFF/, "");
+
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"' && src[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && src[i + 1] === "\n") i++;
+      row.push(field);
+      if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+  row.push(field);
+  if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+function normalizeCsvDate(raw) {
+  const s = String(raw || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const ymdSlash = s.match(/^(\d{4})[\/.](\d{1,2})[\/.](\d{1,2})$/);
+  if (ymdSlash) {
+    return `${ymdSlash[1]}-${p2(ymdSlash[2])}-${p2(ymdSlash[3])}`;
+  }
+  const dmy = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/);
+  if (dmy) {
+    const yr = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+    const mNum = Number(dmy[2]);
+    const dNum = Number(dmy[1]);
+    if (mNum >= 1 && mNum <= 12 && dNum >= 1 && dNum <= 31) {
+      return `${yr}-${p2(mNum)}-${p2(dNum)}`;
+    }
+  }
+  return "";
+}
+
+function parseCsvTransactions(text) {
+  const grid = parseCsvText(text);
+  if (grid.length < 2) return [];
+  const headers = grid[0].map((h) => h.trim().toLowerCase());
+  const findCol = (aliases) => headers.findIndex((h) => aliases.includes(h));
+
+  const idxDate = findCol(["date", "txn date", "transaction date", "value date", "dt"]);
+  const idxAmt = findCol(["amount", "amt", "value", "txn amount"]);
+  const idxDebit = findCol(["debit", "withdrawal", "dr", "paid"]);
+  const idxCredit = findCol(["credit", "deposit", "cr", "received"]);
+  const idxType = findCol(["type", "dr/cr", "transaction type"]);
+  const idxCat = findCol(["category", "cat"]);
+  const idxWallet = findCol(["wallet", "account", "mode", "payment mode"]);
+  const idxToWallet = findCol(["towallet", "to wallet", "to_wallet"]);
+  const idxNote = findCol(["note", "description", "narration", "particulars", "remarks", "memo"]);
+
+  if (idxDate < 0 || (idxAmt < 0 && idxDebit < 0 && idxCredit < 0)) {
+    return [];
+  }
+
+  const results = [];
+  for (let i = 1; i < grid.length; i++) {
+    const cols = grid[i];
+    const date = normalizeCsvDate(cols[idxDate]);
+    if (!date) continue;
+
+    let type = "exp";
+    let amt = 0;
+    const rawType = idxType >= 0 ? String(cols[idxType] || "").trim().toLowerCase() : "";
+    if (idxAmt >= 0) {
+      const cleaned = String(cols[idxAmt] || "").replace(/[₹$,\s]/g, "");
+      const num = parseFloat(cleaned);
+      if (!Number.isFinite(num) || num === 0) continue;
+      amt = Math.round(Math.abs(num) * 100) / 100;
+      if (num < 0) type = "exp";
+      if (/^(inc|income|cr|credit|deposit)/.test(rawType)) type = "inc";
+      else if (/^(xfer|transfer)/.test(rawType)) type = "xfer";
+      else if (/^(exp|expense|dr|debit)/.test(rawType)) type = "exp";
+      else if (num > 0 && idxAmt >= 0 && !rawType && idxType < 0) type = "exp";
+    } else {
+      const crVal = idxCredit >= 0 ? parseFloat(String(cols[idxCredit] || "").replace(/[₹$,\s]/g, "")) : 0;
+      const drVal = idxDebit >= 0 ? parseFloat(String(cols[idxDebit] || "").replace(/[₹$,\s]/g, "")) : 0;
+      if (Number.isFinite(crVal) && crVal > 0) {
+        type = "inc";
+        amt = Math.round(crVal * 100) / 100;
+      } else if (Number.isFinite(drVal) && drVal > 0) {
+        type = "exp";
+        amt = Math.round(drVal * 100) / 100;
+      } else continue;
+    }
+
+    const note = (idxNote >= 0 ? String(cols[idxNote] || "").trim() : "").slice(0, 300);
+    const rawWallet = idxWallet >= 0 ? String(cols[idxWallet] || "").trim().toLowerCase() : "";
+    const wallet = rawWallet.includes("cash")
+      ? "cash"
+      : rawWallet.includes("card")
+        ? "card"
+        : "upi";
+    const rawTo = idxToWallet >= 0 ? String(cols[idxToWallet] || "").trim().toLowerCase() : "";
+    const toWallet =
+      type === "xfer"
+        ? rawTo.includes("cash")
+          ? "cash"
+          : rawTo.includes("card")
+            ? "card"
+            : "upi"
+        : "";
+
+    let catId = "";
+    if (type !== "xfer") {
+      const rawCat = idxCat >= 0 ? String(cols[idxCat] || "").trim().toLowerCase() : "";
+      const matched = rawCat
+        ? S.cats.find((c) => c.type === type && c.name.toLowerCase() === rawCat)
+        : null;
+      catId =
+        matched?.id ||
+        suggestCategoryFromNote(note, type) ||
+        defaultCategoryForType(type);
+    }
+
+    results.push({
+      type,
+      amt,
+      cat: catId,
+      wallet,
+      toWallet,
+      date,
+      note,
+      rep: "",
+    });
+  }
+  return results;
+}
+
+onElement("#iCsv", "click", () => $("#csvFile")?.click());
+
+onElement("#csvFile", "change", (ev) => {
+  const file = ev.target.files?.[0];
+  ev.target.value = "";
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onerror = () => toast("Could not read CSV file");
+  reader.onload = () => {
+    pendingCsvRows = parseCsvTransactions(reader.result);
+    const sumEl = $("#csvSummary");
+    const prevEl = $("#csvPreview");
+    const confirmBtn = $("#csvConfirmBtn");
+    if (!pendingCsvRows.length) {
+      sumEl.textContent = "No valid rows found. Ensure CSV has Date and Amount columns.";
+      prevEl.innerHTML = "";
+      if (confirmBtn) confirmBtn.disabled = true;
+    } else {
+      const totalExp = sumT(pendingCsvRows, "exp");
+      const totalInc = sumT(pendingCsvRows, "inc");
+      sumEl.textContent = `Found ${pendingCsvRows.length} rows · Expense ${money(totalExp)} · Income ${money(totalInc)}`;
+      prevEl.innerHTML = pendingCsvRows
+        .slice(0, 8)
+        .map((r) => {
+          const c = r.type === "xfer" ? { icon: "⇄", name: "Transfer" } : cat(r.cat);
+          return `<div class="csv-row"><span>${esc(r.date)} · ${esc(c.icon)} ${esc(r.note || c.name)}</span><b class="${r.type === "inc" ? "pos" : ""}">${r.type === "inc" ? "+" : "−"}${money(r.amt)}</b></div>`;
+        })
+        .join("") + (pendingCsvRows.length > 8 ? `<div class="m">+ ${pendingCsvRows.length - 8} more rows...</div>` : "");
+      if (confirmBtn) confirmBtn.disabled = false;
+    }
+    $("#dcsv").returnValue = "";
+    $("#dcsv").showModal();
+  };
+  reader.readAsText(file);
+});
+
+$("#dcsv")?.addEventListener("close", () => {
+  if ($("#dcsv").returnValue !== "save" || !pendingCsvRows.length) {
+    pendingCsvRows = [];
+    return;
+  }
+  const baseTs = Date.now();
+  const imported = pendingCsvRows.map((r, i) => ({
+    ...r,
+    id: uid() + i.toString(36),
+    ts: baseTs + i,
+  }));
+  S.tx.push(...imported);
+  pendingCsvRows = [];
+  save();
+  haptic(12);
+  render();
+  toast(`Imported ${imported.length} transactions 📥`);
+});
+
 onElement("#xShare", "click", async () => {
   const l = month();
   const I = sumT(l, "inc");
@@ -3900,6 +4451,62 @@ onElement("#txDeleteSel", "click", () => {
   haptic(14);
   render();
   toast(`Deleted ${toDelete.size} transaction${toDelete.size > 1 ? "s" : ""}`, sn);
+});
+
+onElement("#uSettleLog", "change", (ev) => {
+  const wrap = $("#uSettleWalletWrap");
+  if (wrap) wrap.hidden = !ev.target.checked;
+});
+
+$("#duSettle")?.addEventListener("close", () => {
+  const uId = settlingUdharId;
+  settlingUdharId = "";
+  if ($("#duSettle").returnValue !== "save" || !uId) return;
+  const u = (S.udhar || []).find((x) => x.id === uId);
+  if (!u) return;
+  const sn = snap();
+  u.settled = true;
+  u.settledAt = Date.now();
+  const logToWallet = $("#uSettleLog")?.checked;
+  if (logToWallet) {
+    const wId = WALLETS.some((w) => w.id === $("#uSettleWallet").value)
+      ? $("#uSettleWallet").value
+      : "upi";
+    const isRec = u.type === "rec";
+    const txType = isRec ? "inc" : "exp";
+    const txCat = isRec
+      ? findCategoryByHint(["other", "cashback", "salary"], "inc")?.id ||
+        defaultCategoryForType("inc")
+      : findCategoryByHint(["other", "bills", "food"], "exp")?.id ||
+        defaultCategoryForType("exp");
+    const txId = uid();
+    S.tx.push({
+      id: txId,
+      type: txType,
+      amt: u.amt,
+      cat: txCat,
+      wallet: wId,
+      toWallet: "",
+      date: ymd(new Date()),
+      note: `Udhar settled: ${u.person}${u.note ? " · " + u.note : ""}`.slice(0, 300),
+      rep: "",
+      ts: Date.now(),
+    });
+    u.settledWallet = wId;
+    u.settledTxId = txId;
+  } else {
+    u.settledWallet = "";
+    u.settledTxId = "";
+  }
+  save();
+  haptic(12);
+  render();
+  toast(
+    u.settledWallet
+      ? `Settled with ${u.person} & updated ${walletInfo(u.settledWallet).label} ✔`
+      : `Settled with ${u.person} ✔`,
+    sn,
+  );
 });
 
 // ---- Wallet Opening Balances ----
@@ -3991,6 +4598,18 @@ onElement("#pinCancelBtn", "click", () => {
 
 onElement("#pinSetupBtn", "click", () => {
   openPinOverlay(S.cfg.pinHash ? "disable" : "create");
+});
+
+onElement("#autoLockToggle", "click", () => {
+  if (!S.cfg.pinHash) {
+    toast("Set a 4-digit PIN first 🔒");
+    openPinOverlay("create");
+    return;
+  }
+  S.cfg.autoLock = !S.cfg.autoLock;
+  save();
+  rSet();
+  toast(S.cfg.autoLock ? "🔒 Auto-lock on tab return enabled" : "Auto-lock turned off");
 });
 
 $("#pinPad")?.addEventListener("click", async (ev) => {
@@ -4158,7 +4777,21 @@ async function bootstrap() {
 bootstrap();
 
 addEventListener("visibilitychange", () => {
-  if (!document.hidden && currentUser) {
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    return;
+  }
+  if (currentUser) {
+    if (
+      S.cfg?.pinHash &&
+      S.cfg?.autoLock &&
+      hiddenAt > 0 &&
+      Date.now() - hiddenAt > 5000
+    ) {
+      pinUnlocked = false;
+      openPinOverlay("unlock");
+    }
+    hiddenAt = 0;
     runRec();
     render();
     checkEveningReminder();

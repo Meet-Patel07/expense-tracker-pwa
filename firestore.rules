@@ -25,6 +25,7 @@ service cloud.firestore {
     //       - pinHash: string (optional, <= 128 chars)
     //       - lang: string (optional, <= 16 chars)
     //       - pdfScope: string (optional, <= 16 chars)
+    //       - autoLock: bool (optional)
     //   - Legacy v1 fallback fields (allowed ONLY when schemaVersion is absent or 1):
     //       - cats: list (optional, <= 200 items)
     //       - tx: list (optional, <= 5000 items)
@@ -58,6 +59,7 @@ service cloud.firestore {
     //   - nxt: string (optional, <= 16 chars)
     //   - rday: number (optional, >= 0 && <= 31)
     //   - prevRep: string (optional, <= 16 chars)
+    //   - receipt: string (optional, <= 180000 chars)
     //   - updatedAt: number (optional, >= 0)
     //
     // Subcollection: users/{userId}/goals
@@ -82,6 +84,8 @@ service cloud.firestore {
     //   - note: string (optional, <= 300 chars)
     //   - settled: bool (optional)
     //   - settledAt: number (optional, >= 0)
+    //   - settledWallet: string (optional, in ['', 'upi', 'cash', 'card'])
+    //   - settledTxId: string (optional, <= 128 chars)
     //   - updatedAt: number (optional, >= 0)
     //
     // ===============================================================
@@ -169,7 +173,7 @@ service cloud.firestore {
         cfg.keys().hasOnly([
           'theme', 'cur', 'budget', 'lastTab', 'noSpendDays',
           'privacy', 'reminder9pm', 'presets', 'walletOpening',
-          'pinHash', 'lang', 'pdfScope'
+          'pinHash', 'lang', 'pdfScope', 'autoLock'
         ]) &&
         isValidOptionalString(cfg, 'theme', 0, 16) &&
         isValidOptionalString(cfg, 'cur', 0, 5) &&
@@ -182,7 +186,8 @@ service cloud.firestore {
         (!('walletOpening' in cfg) || isValidWalletOpening(cfg.walletOpening)) &&
         isValidOptionalString(cfg, 'pinHash', 0, 128) &&
         isValidOptionalString(cfg, 'lang', 0, 16) &&
-        isValidOptionalString(cfg, 'pdfScope', 0, 16);
+        isValidOptionalString(cfg, 'pdfScope', 0, 16) &&
+        (!('autoLock' in cfg) || cfg.autoLock is bool);
     }
 
     // ===============================================================
@@ -231,7 +236,8 @@ service cloud.firestore {
     function isValidTransaction(data, txId) {
       return hasOnlyAllowedFields([
           'id', 'type', 'amt', 'date', 'wallet',
-          'ts', 'cat', 'toWallet', 'note', 'rep', 'nxt', 'rday', 'prevRep', 'updatedAt'
+          'ts', 'cat', 'toWallet', 'note', 'rep', 'nxt', 'rday', 'prevRep',
+          'receipt', 'updatedAt'
         ]) &&
         hasRequiredFields(['id', 'type', 'amt', 'date', 'wallet']) &&
         validStringLength(data.id, 1, 128) &&
@@ -248,6 +254,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'nxt', 0, 16) &&
         (!('rday' in data) || (data.rday is number && data.rday >= 0 && data.rday <= 31)) &&
         isValidOptionalString(data, 'prevRep', 0, 16) &&
+        isValidOptionalString(data, 'receipt', 0, 180000) &&
         isValidOptionalNonNegNumber(data, 'updatedAt');
     }
 
@@ -269,7 +276,7 @@ service cloud.firestore {
     function isValidUdhar(data, udharId) {
       return hasOnlyAllowedFields([
           'id', 'type', 'person', 'amt', 'date',
-          'note', 'settled', 'settledAt', 'updatedAt'
+          'note', 'settled', 'settledAt', 'settledWallet', 'settledTxId', 'updatedAt'
         ]) &&
         hasRequiredFields(['id', 'type', 'person', 'amt', 'date']) &&
         validStringLength(data.id, 1, 128) &&
@@ -281,6 +288,8 @@ service cloud.firestore {
         isValidOptionalString(data, 'note', 0, 300) &&
         (!('settled' in data) || data.settled is bool) &&
         isValidOptionalNonNegNumber(data, 'settledAt') &&
+        (!('settledWallet' in data) || (data.settledWallet is string && data.settledWallet in ['', 'upi', 'cash', 'card'])) &&
+        isValidOptionalString(data, 'settledTxId', 0, 128) &&
         isValidOptionalNonNegNumber(data, 'updatedAt');
     }
 

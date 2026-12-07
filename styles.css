@@ -2297,3 +2297,264 @@ body.privacy-on .plan-summary b {
 .merchant-row small {
   color: var(--mut);
 }
+
+/* Phase 5: Hashtag Tags, Financial Health Score, Receipts, CSV Import & Udhar Remind */
+.tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  margin-left: 5px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--p);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.tag-pill:hover {
+  background: rgba(99, 102, 241, 0.24);
+}
+
+.tag-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.26);
+  font-size: 0.88rem;
+}
+
+.tag-banner button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.health-card {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.health-score-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.health-score {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.health-score.good {
+  color: var(--ok, #10b981);
+}
+
+.health-score.mid {
+  color: #f59e0b;
+}
+
+.health-score.low {
+  color: #ef4444;
+}
+
+.health-badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--p);
+}
+
+.health-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.health-metric {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.health-metric small {
+  display: block;
+  color: var(--mut);
+  font-size: 0.74rem;
+}
+
+.health-metric b {
+  font-size: 0.95rem;
+}
+
+.health-tip {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--mut);
+}
+
+.udhar-remind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.receipt-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--line);
+  background: var(--bg);
+}
+
+.receipt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.86rem;
+}
+
+.receipt-pick {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--p);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin: 0;
+}
+
+.receipt-prev-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.receipt-prev-wrap img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.danger-link {
+  background: transparent;
+  border: 0;
+  color: #ef4444;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.receipt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  margin-left: 4px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.img-dialog {
+  max-width: min(94vw, 480px);
+  padding: 12px;
+}
+
+.img-dialog-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.img-dialog-bar .close-x {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 999px;
+}
+
+.img-dialog img {
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+.csv-preview {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin: 8px 0 12px;
+  display: grid;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+.csv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.csv-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+
+.check-row input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
