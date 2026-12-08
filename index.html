@@ -49,7 +49,7 @@
           <button type="button" data-k="7">7</button>
           <button type="button" data-k="8">8</button>
           <button type="button" data-k="9">9</button>
-          <button type="button" id="pinCancelBtn" class="pin-alt" hidden>Cancel</button>
+          <button type="button" id="pinCancelBtn" class="pin-alt" data-i18n="cancelBtn" hidden>Cancel</button>
           <button type="button" id="pinSpacer" class="pin-alt" disabled></button>
           <button type="button" data-k="0">0</button>
           <button type="button" data-k="back" aria-label="Backspace">⌫</button>
@@ -89,7 +89,7 @@
         <button id="install" hidden>⬇ Install</button>
       </div>
     </header>
-    <div id="offline" hidden>
+    <div id="offline" data-i18n="offlineBanner" hidden>
       📡 You're offline, but your data is safe on this device.
     </div>
     <main>
@@ -168,25 +168,25 @@
         </div>
 
         <div class="filter-panel" id="hFilterPanel" hidden>
-          <h3 class="filter-title">Advanced filters</h3>
+          <h3 class="filter-title" data-i18n="advFiltersPlain">Advanced filters</h3>
 
           <div class="filter-grid">
             <select id="hType" aria-label="Filter by transaction type">
-              <option value="all">All types</option>
-              <option value="exp">Expenses</option>
-              <option value="inc">Income</option>
-              <option value="xfer">Transfers</option>
+              <option value="all" data-i18n="optAllTypes">All types</option>
+              <option value="exp" data-i18n="optExpenses">Expenses</option>
+              <option value="inc" data-i18n="optIncome">Income</option>
+              <option value="xfer" data-i18n="optTransfers">Transfers</option>
             </select>
 
             <select id="hCat" aria-label="Filter by category">
-              <option value="all">All categories</option>
+              <option value="all" data-i18n="optAllCats">All categories</option>
             </select>
 
             <select id="hSort" aria-label="Sort recent transactions">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="amount-desc">Amount: High to Low</option>
-              <option value="amount-asc">Amount: Low to High</option>
+              <option value="newest" data-i18n="optNewest">Newest first</option>
+              <option value="oldest" data-i18n="optOldest">Oldest first</option>
+              <option value="amount-desc" data-i18n="optAmtDesc">Amount: High to Low</option>
+              <option value="amount-asc" data-i18n="optAmtAsc">Amount: Low to High</option>
             </select>
 
             <input
@@ -194,6 +194,7 @@
               type="number"
               min="0"
               step="any"
+              data-i18n-ph="minAmtPh"
               placeholder="Min amount"
               aria-label="Minimum amount"
             />
@@ -203,17 +204,18 @@
               type="number"
               min="0"
               step="any"
+              data-i18n-ph="maxAmtPh"
               placeholder="Max amount"
               aria-label="Maximum amount"
             />
 
             <button id="hReset" type="button" class="reset-filter-btn">
               <span class="reset-icon" aria-hidden="true">↻</span>
-              <span>Reset filters</span>
+              <span data-i18n="resetFilters">Reset filters</span>
             </button>
           </div>
 
-          <p class="filter-help">
+          <p class="filter-help" data-i18n="homeFilterHelp">
             Filters apply to transactions in the selected month.
           </p>
         </div>
@@ -233,10 +235,10 @@
           <input id="q" type="search" data-i18n-ph="searchPh" placeholder="Search..." />
 
           <select id="fT" aria-label="Filter by type">
-            <option value="all">All</option>
-            <option value="exp">Expenses</option>
-            <option value="inc">Income</option>
-            <option value="xfer">Transfers</option>
+            <option value="all" data-i18n="optAll">All</option>
+            <option value="exp" data-i18n="optExpenses">Expenses</option>
+            <option value="inc" data-i18n="optIncome">Income</option>
+            <option value="xfer" data-i18n="optTransfers">Transfers</option>
           </select>
 
           <button id="txSelectToggle" type="button" class="filter-toggle-btn" style="flex:none">
@@ -275,19 +277,19 @@
             </select>
 
             <select id="txSort" aria-label="Sort transactions">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="amount-desc">Amount: High to Low</option>
-              <option value="amount-asc">Amount: Low to High</option>
+              <option value="newest" data-i18n="optNewest">Newest first</option>
+              <option value="oldest" data-i18n="optOldest">Oldest first</option>
+              <option value="amount-desc" data-i18n="optAmtDesc">Amount: High to Low</option>
+              <option value="amount-asc" data-i18n="optAmtAsc">Amount: Low to High</option>
             </select>
 
             <label class="filter-field">
-              From date
+              <span data-i18n="fromDateLbl">From date</span>
               <input id="txFrom" type="date" />
             </label>
 
             <label class="filter-field">
-              To date
+              <span data-i18n="toDateLbl">To date</span>
               <input id="txTo" type="date" />
             </label>
 
@@ -296,6 +298,7 @@
               type="number"
               min="0"
               step="any"
+              data-i18n-ph="minAmtPh"
               placeholder="Min amount"
               aria-label="Minimum transaction amount"
             />
@@ -305,17 +308,18 @@
               type="number"
               min="0"
               step="any"
+              data-i18n-ph="maxAmtPh"
               placeholder="Max amount"
               aria-label="Maximum transaction amount"
             />
 
             <button id="txReset" type="button" class="reset-filter-btn">
               <span class="reset-icon" aria-hidden="true">↻</span>
-              <span>Reset filters</span>
+              <span data-i18n="resetFilters">Reset filters</span>
             </button>
           </div>
 
-          <p class="filter-help">
+          <p class="filter-help" data-i18n="txFilterHelp">
             Select a date range to search across months. Without a date range,
             transactions from the selected month are shown.
           </p>
@@ -329,7 +333,7 @@
         <div class="seg" id="planMode">
           <button type="button" data-p="budgets" class="on">🎯 Budgets</button>
           <button type="button" data-p="goals">💎 Goals</button>
-          <button type="button" data-p="udhar">🤝 Udhar</button>
+          <button type="button" data-p="udhar">🤝 Lend / Split</button>
           <button type="button" data-p="subs">🔁 Subs</button>
         </div>
 
@@ -357,28 +361,29 @@
               <input
                 id="budSearch"
                 type="search"
+                data-i18n-ph="searchCatsPh"
                 placeholder="Search categories..."
                 aria-label="Search budget categories"
               />
 
               <select id="budSort" aria-label="Sort budget categories">
-                <option value="spend-desc">Spending: High to Low</option>
-                <option value="spend-asc">Spending: Low to High</option>
-                <option value="name-asc">Name: A to Z</option>
-                <option value="name-desc">Name: Z to A</option>
+                <option value="spend-desc" data-i18n="optSpendDesc">Spending: High to Low</option>
+                <option value="spend-asc" data-i18n="optSpendAsc">Spending: Low to High</option>
+                <option value="name-asc" data-i18n="optNameAsc">Name: A to Z</option>
+                <option value="name-desc" data-i18n="optNameDesc">Name: Z to A</option>
               </select>
 
               <select id="budStatus" aria-label="Filter budget status">
-                <option value="all">All budget statuses</option>
-                <option value="over">Over budget</option>
-                <option value="within">Within budget</option>
-                <option value="limited">Budget limit set</option>
-                <option value="unlimited">No budget limit</option>
+                <option value="all" data-i18n="optBudAll">All budget statuses</option>
+                <option value="over" data-i18n="optBudOver">Over budget</option>
+                <option value="within" data-i18n="optBudWithin">Within budget</option>
+                <option value="limited" data-i18n="optBudLimited">Budget limit set</option>
+                <option value="unlimited" data-i18n="optBudUnlimited">No budget limit</option>
               </select>
 
               <button id="budReset" type="button" class="reset-filter-btn">
                 <span class="reset-icon" aria-hidden="true">↻</span>
-                <span>Reset filters</span>
+                <span data-i18n="resetFilters">Reset filters</span>
               </button>
             </div>
           </div>
@@ -411,35 +416,35 @@
           <div class="stats" id="udharStats">
             <span><b id="uRec" class="pos"></b><i data-i18n="uToRec" style="font-style:normal">To Receive</i></span>
             <span><b id="uPay" class="danger-txt"></b><i data-i18n="uToPay" style="font-style:normal">To Pay</i></span>
-            <span><b id="uNet"></b><i data-i18n="uNetLbl" style="font-style:normal">Net Udhar</i></span>
+            <span><b id="uNet"></b><i data-i18n="uNetLbl" style="font-style:normal">Net Balance</i></span>
           </div>
           <div class="category-section-heading">
-            <h3 data-i18n="udharLedger">Udhar & Split Ledger</h3>
+            <h3 data-i18n="udharLedger">Lend & Borrow Ledger</h3>
             <button id="addUdharBtn" type="button" class="pri category-add-btn" data-i18n="addUdharBtn">
-              + Add Udhar
+              + Add Entry
             </button>
           </div>
           <ul id="udharList" class="list"></ul>
           <p id="udharEmpty" class="empty" data-i18n="emptyUdhar" hidden>
-            No pending udhar or splits. All settled! 🎉
+            No pending lend or borrow entries. All settled! 🎉
           </p>
 
           <div class="category-section-heading" style="margin-top:18px">
             <h3 data-i18n="groupSplitHeading">✈️ Shared Trip / Flat Split</h3>
             <div class="group-head-btns">
-              <button id="joinGroupBtn" type="button" class="ghost">🔗 Join</button>
-              <button id="addGroupBtn" type="button" class="pri category-add-btn">+ New Group</button>
+              <button id="joinGroupBtn" type="button" class="ghost" data-i18n="joinGroupBtn">🔗 Join</button>
+              <button id="addGroupBtn" type="button" class="pri category-add-btn" data-i18n="newGroupBtn">+ New Group</button>
             </div>
           </div>
           <div id="groupJoinBox" class="paste-panel" hidden>
             <div class="row">
-              <input id="groupJoinInput" placeholder="Paste group invite link or code..." />
-              <button id="groupJoinGo" type="button" class="pri" style="flex:none">Join Room</button>
+              <input id="groupJoinInput" data-i18n-ph="groupJoinPh" placeholder="Paste group invite link or code..." />
+              <button id="groupJoinGo" type="button" class="pri" style="flex:none" data-i18n="joinRoomBtn">Join Room</button>
             </div>
           </div>
           <ul id="groupsList" class="list"></ul>
-          <p id="groupsEmpty" class="empty" hidden>
-            Create a group for trips or flatmates — auto-calculates who owes whom!
+          <p id="groupsEmpty" class="empty" data-i18n="emptyGroups" hidden>
+            Create a group for trips or flatmates — automatically calculates who owes whom!
           </p>
         </div>
 
@@ -528,29 +533,23 @@
               <div class="t" id="setUserName">Guest</div>
               <div class="m" id="setUserMeta">Offline device account</div>
             </div>
-            <button id="openAuthBtn" type="button" class="pri">Sign In / Sync</button>
-            <button id="logoutBtn" type="button" class="danger" hidden>Sign Out</button>
+            <button id="openAuthBtn" type="button" class="pri" data-i18n="signInBtn">Sign In / Sync</button>
+            <button id="logoutBtn" type="button" class="danger" data-i18n="signOutBtn" hidden>Sign Out</button>
           </div>
           <div class="account-sync-row" id="syncRow" hidden>
             <span class="m" id="syncStatusText">☁️ Cloud sync ready</span>
-            <button id="syncNowBtn" type="button" class="sync-now-btn">↻ Sync now</button>
+            <button id="syncNowBtn" type="button" class="sync-now-btn" data-i18n="syncNowBtn">↻ Sync now</button>
           </div>
           <details class="google-setup-help" id="firestoreSetupHelp" hidden>
-            <summary>☁️ Enable Cross-Device Firestore Database</summary>
-            <p class="sub">
-              Phone aur laptop par real-time subcollection DB sync on karne ke liye
-              Firebase Console → <b>Firestore Database → Create database</b> enable
-              karo aur repo mein bani <code>firestore.rules</code> file Firestore
-              Rules tab mein publish kar do.
+            <summary data-i18n="fsSetupSummary">☁️ Enable Cross-Device Firestore Database</summary>
+            <p class="sub" data-i18n="fsSetupDesc">
+              To enable real-time database sync across phone and laptop, create a Firestore Database in Firebase Console and publish the repository firestore.rules file under Firestore Rules.
             </p>
           </details>
           <details class="google-setup-help" id="googleSetupHelp">
-            <summary>🔗 Enable Live Google Sign-In (Firebase)</summary>
-            <p class="sub">
-              Google OAuth ke liye apna free Firebase Web Config
-              <code>auth-config.js</code> mein paste karo aur Netlify domain ko
-              Firebase Authorized Domains mein add karo. Tab tak local Email &
-              Guest accounts 100% offline kaam karte hain.
+            <summary data-i18n="gSetupSummary">🔗 Enable Live Google Sign-In (Firebase)</summary>
+            <p class="sub" data-i18n="gSetupDesc">
+              To enable Google Sign-In, paste your Firebase Web Config into auth-config.js and add your domain to Firebase Authorized Domains. Guest mode continues to work 100% offline.
             </p>
           </details>
         </div>
@@ -563,7 +562,7 @@
             <span data-i18n="setLang">Language</span>
             <select id="langSel">
               <option value="en">English</option>
-              <option value="hinglish">Hinglish</option>
+              <option value="hi">हिन्दी</option>
               <option value="gu">ગુજરાતી</option>
             </select>
           </div>
@@ -585,9 +584,15 @@
             <span data-i18n="setPin">App 4-digit PIN lock</span>
             <button id="pinSetupBtn" type="button" class="toggle-pill">Set PIN</button>
           </div>
-          <div class="set" id="autoLockRow">
-            <span data-i18n="setAutoLock">Auto-lock on tab return</span>
-            <button id="autoLockToggle" type="button" class="toggle-pill">Off</button>
+          <div class="set set-stack" id="autoLockRow">
+            <div class="set-info">
+              <span data-i18n="setAutoLock">Auto-lock on tab return</span>
+              <small id="autoLockHelp" class="set-help"></small>
+            </div>
+            <div class="set-ctrl">
+              <button id="autoLockToggle" type="button" class="toggle-pill">Off</button>
+              <button id="lockNowBtn" type="button" class="toggle-pill lock-now-btn" hidden>🔒 Lock Now</button>
+            </div>
           </div>
           <div class="set" id="bioRow">
             <span data-i18n="setBio">Biometric / Passkey unlock</span>
@@ -597,12 +602,18 @@
             <span data-i18n="setRem">Daily 9 PM check-in reminder</span>
             <button id="remToggle" type="button" class="toggle-pill">Off</button>
           </div>
-          <div class="set">
-            <span data-i18n="setPdfScope">PDF export scope</span>
-            <select id="pdfScope">
-              <option value="all">All Time</option>
-              <option value="month">Selected Month</option>
-            </select>
+          <div class="set set-stack" id="pdfScopeRow">
+            <div class="set-info">
+              <span data-i18n="setPdfScope">PDF export scope</span>
+              <small id="pdfScopeHelp" class="set-help"></small>
+            </div>
+            <div class="set-ctrl">
+              <select id="pdfScope">
+                <option value="all">All Time</option>
+                <option value="month">Selected Month</option>
+              </select>
+              <button id="pdfQuickBtn" type="button" class="toggle-pill" data-i18n="btnPdfQuick">⬇ PDF</button>
+            </div>
           </div>
           <div class="btns">
             <button id="xShare" type="button" data-i18n="btnShare">📤 Share Summary</button
@@ -630,7 +641,7 @@
       ><button data-t="rep"><span>📊</span>Reports</button
       ><button data-t="set"><span>⚙️</span>Settings</button>
     </nav>
-    <div id="toast"><span id="tm"></span><button id="undo">Undo</button></div>
+    <div id="toast"><span id="tm"></span><button id="undo" data-i18n="undoBtn">Undo</button></div>
     <dialog id="dx">
       <form id="fx" method="dialog">
         <div class="seg" id="xT">
@@ -639,7 +650,7 @@
           <button type="button" data-t="xfer">⇄ Transfer</button>
         </div>
         <label
-          >Amount<input
+          ><span data-i18n="amtLbl">Amount</span><input
             id="xA"
             type="text"
             inputmode="decimal"
@@ -652,7 +663,7 @@
           <button type="button" data-add="50">+50</button>
           <button type="button" data-add="100">+100</button>
           <button type="button" data-add="500">+500</button>
-          <button type="button" data-add="clear" class="amt-clear">Clear</button>
+          <button type="button" data-add="clear" class="amt-clear" data-i18n="clearBtn">Clear</button>
           <button type="button" id="xFxBtn" class="fx-btn">💱 FX</button>
         </div>
         <div id="xFxPanel" class="fx-panel" hidden>
@@ -664,22 +675,22 @@
               <option value="23.2">🇦🇪 AED (~23.2)</option>
               <option value="63">🇸🇬 SGD (~63)</option>
             </select>
-            <input id="xFxAmt" type="number" step="any" min="0" placeholder="Foreign amt" />
-            <input id="xFxRate" type="number" step="any" min="0.01" value="85" placeholder="Rate" />
-            <button type="button" id="xFxApply" class="pri" style="flex:none">Convert</button>
+            <input id="xFxAmt" type="number" step="any" min="0" data-i18n-ph="fxAmtPh" placeholder="Foreign amt" />
+            <input id="xFxRate" type="number" step="any" min="0.01" value="85" data-i18n-ph="fxRatePh" placeholder="Rate" />
+            <button type="button" id="xFxApply" class="pri" style="flex:none" data-i18n="convertBtn">Convert</button>
           </div>
         </div>
         <div id="xCatWrap">
           <div class="category-label-row">
-            <label for="xC">Category</label>
-            <button id="addCategoryFromTx" type="button" class="text-link">
+            <label for="xC" data-i18n="catLbl">Category</label>
+            <button id="addCategoryFromTx" type="button" class="text-link" data-i18n="addNewCatLink">
               + Add New Category
             </button>
           </div>
           <div class="chips" id="xC"></div>
         </div>
         <div id="xWalletWrap">
-          <label>Wallet</label>
+          <label data-i18n="walletLbl">Wallet</label>
           <div class="seg wallet-seg" id="xW">
             <button type="button" data-w="upi">📱 UPI</button>
             <button type="button" data-w="cash">💵 Cash</button>
@@ -688,14 +699,14 @@
         </div>
         <div id="xTransferWrap" hidden>
           <div class="row">
-            <label>From Wallet
+            <label><span data-i18n="fromWalletLbl">From Wallet</span>
               <select id="xWFrom">
                 <option value="card">💳 Card</option>
                 <option value="upi">📱 UPI</option>
                 <option value="cash">💵 Cash</option>
               </select>
             </label>
-            <label>To Wallet
+            <label><span data-i18n="toWalletLbl">To Wallet</span>
               <select id="xWTo">
                 <option value="cash">💵 Cash</option>
                 <option value="upi">📱 UPI</option>
@@ -705,26 +716,27 @@
           </div>
         </div>
         <label
-          >Note<input
+          ><span data-i18n="noteLbl">Note</span><input
             id="xN"
+            data-i18n-ph="notePh"
             placeholder="Add a note"
         /></label>
         <div class="row">
-          <label>Date<input id="xD" type="date" required /></label
+          <label><span data-i18n="dateLbl">Date</span><input id="xD" type="date" required /></label
           ><label id="xRepWrap"
-            >Repeat<select id="xR">
-              <option value="">Once</option>
-              <option value="daily">Every day</option>
-              <option value="weekly">Every week</option>
-              <option value="monthly">Every month</option>
-              <option value="yearly">Every year</option>
+            ><span data-i18n="repeatLbl">Repeat</span><select id="xR">
+              <option value="" data-i18n="repOnce">Once</option>
+              <option value="daily" data-i18n="repDaily">Every day</option>
+              <option value="weekly" data-i18n="repWeekly">Every week</option>
+              <option value="monthly" data-i18n="repMonthly">Every month</option>
+              <option value="yearly" data-i18n="repYearly">Every year</option>
             </select></label
           >
         </div>
         <div id="xSplitBox" class="split-box">
           <label class="split-check">
             <input id="xSplitOn" type="checkbox" />
-            <span>🍕 Split bill with friends</span>
+            <span data-i18n="splitBillLbl">🍕 Split bill with friends</span>
           </label>
           <div id="xSplitWrap" hidden>
             <div class="row">
@@ -775,30 +787,31 @@
     </dialog>
     <dialog id="dc">
       <form method="dialog">
-        <h3>Category</h3>
-        <label>Name<input id="cName" placeholder="Category name" required /></label>
+        <h3 data-i18n="catModalTitle">Category</h3>
+        <label><span data-i18n="nameLbl">Name</span><input id="cName" data-i18n-ph="catNamePh" placeholder="Category name" required /></label>
         <div class="row">
-          <label>Icon (emoji)<input id="cIcon" maxlength="4" placeholder="📦" /></label
+          <label><span data-i18n="iconLbl">Icon (emoji)</span><input id="cIcon" maxlength="4" placeholder="📦" /></label
           ><label
-            >Type<select id="cType">
-              <option value="exp">Expense</option>
-              <option value="inc">Income</option>
+            ><span data-i18n="typeLbl">Type</span><select id="cType">
+              <option value="exp" data-i18n="exp">Expense</option>
+              <option value="inc" data-i18n="inc">Income</option>
             </select></label
           >
         </div>
         <label id="cBL"
-          >Monthly budget<input
+          ><span data-i18n="monthlyBudget">Monthly budget</span><input
             id="cBud"
             type="number"
             inputmode="decimal"
             min="0"
             step="any"
+            data-i18n-ph="noLimitPh"
             placeholder="No limit"
         /></label>
         <div class="acts">
-          <button value="save" class="pri">Save</button>
-          <button value="cancel" formnovalidate>Cancel</button>
-          <button value="del" id="cDel" formnovalidate class="danger">
+          <button value="save" class="pri" data-i18n="saveBtn">Save</button>
+          <button value="cancel" formnovalidate data-i18n="cancelBtn">Cancel</button>
+          <button value="del" id="cDel" formnovalidate class="danger" data-i18n="deleteBtn">
             Delete
           </button>
         </div>
@@ -806,37 +819,37 @@
     </dialog>
     <dialog id="dg">
       <form id="fg" method="dialog">
-        <h3>Savings Goal</h3>
-        <label>Goal Name<input id="gName" required placeholder="Goal name" /></label>
+        <h3 data-i18n="goalModalTitle">Savings Goal</h3>
+        <label><span data-i18n="goalNameLbl">Goal Name</span><input id="gName" required data-i18n-ph="goalNamePh" placeholder="Goal name" /></label>
         <div class="row">
-          <label>Icon (emoji)<input id="gIcon" maxlength="4" placeholder="🎯" /></label>
-          <label>Target Amount<input id="gTarget" type="number" inputmode="decimal" min="1" step="any" required placeholder="0" /></label>
+          <label><span data-i18n="iconLbl">Icon (emoji)</span><input id="gIcon" maxlength="4" placeholder="🎯" /></label>
+          <label><span data-i18n="targetAmtLbl">Target Amount</span><input id="gTarget" type="number" inputmode="decimal" min="1" step="any" required placeholder="0" /></label>
         </div>
-        <label>Already Saved<input id="gSaved" type="number" inputmode="decimal" min="0" step="any" placeholder="0" /></label>
+        <label><span data-i18n="alreadySavedLbl">Already Saved</span><input id="gSaved" type="number" inputmode="decimal" min="0" step="any" placeholder="0" /></label>
         <div class="acts">
-          <button value="save" class="pri">Save</button>
-          <button value="cancel" formnovalidate>Cancel</button>
-          <button value="del" id="gDel" formnovalidate class="danger">Delete</button>
+          <button value="save" class="pri" data-i18n="saveBtn">Save</button>
+          <button value="cancel" formnovalidate data-i18n="cancelBtn">Cancel</button>
+          <button value="del" id="gDel" formnovalidate class="danger" data-i18n="deleteBtn">Delete</button>
         </div>
       </form>
     </dialog>
     <dialog id="du">
       <form id="fu" method="dialog">
-        <h3>Udhar / Split</h3>
+        <h3 data-i18n="duTitle">Lend / Borrow</h3>
         <div class="seg" id="uT">
-          <button type="button" data-ut="rec">To Receive – લેવાના</button>
-          <button type="button" data-ut="pay">To Pay – દેવાના</button>
+          <button type="button" data-ut="rec" data-i18n="uToRec">To Receive</button>
+          <button type="button" data-ut="pay" data-i18n="uToPay">To Pay</button>
         </div>
-        <label>Person Name<input id="uPerson" required placeholder="Person name" /></label>
+        <label><span data-i18n="personLbl">Person Name</span><input id="uPerson" required data-i18n-ph="personPh" placeholder="Person name" /></label>
         <div class="row">
-          <label>Amount<input id="uAmt" type="number" inputmode="decimal" min="0.01" step="any" required placeholder="0" /></label>
-          <label>Date<input id="uDate" type="date" required /></label>
+          <label><span data-i18n="amtLbl">Amount</span><input id="uAmt" type="number" inputmode="decimal" min="0.01" step="any" required placeholder="0" /></label>
+          <label><span data-i18n="dateLbl">Date</span><input id="uDate" type="date" required /></label>
         </div>
-        <label>Note<input id="uNote" placeholder="Add a note" /></label>
+        <label><span data-i18n="noteLbl">Note</span><input id="uNote" data-i18n-ph="notePh" placeholder="Add a note" /></label>
         <div class="acts">
-          <button value="save" class="pri">Save</button>
-          <button value="cancel" formnovalidate>Cancel</button>
-          <button value="del" id="uDel" formnovalidate class="danger">Delete</button>
+          <button value="save" class="pri" data-i18n="saveBtn">Save</button>
+          <button value="cancel" formnovalidate data-i18n="cancelBtn">Cancel</button>
+          <button value="del" id="uDel" formnovalidate class="danger" data-i18n="deleteBtn">Delete</button>
         </div>
       </form>
     </dialog>
@@ -872,64 +885,64 @@
     <dialog id="authDialog" class="auth-dialog">
       <div class="auth-brand">
         <div class="loader-logo">💰</div>
-        <h2>Cloud Sync & Account</h2>
-        <p class="sub">Apna data phone aur laptop par sync karne ke liye Google se sign in karo.</p>
+        <h2 data-i18n="authTitle">Cloud Sync & Account</h2>
+        <p class="sub" data-i18n="authSub">Sign in with Google to keep your data synced across phone and laptop.</p>
       </div>
 
       <button type="button" id="googleAuthBtn" class="google-btn pri">
         <span class="g-badge" aria-hidden="true">G</span>
-        <span>Continue with Google</span>
+        <span data-i18n="googleBtnText">Continue with Google</span>
       </button>
 
       <p class="err" id="authErr"></p>
 
-      <button type="button" id="closeAuthBtn" class="ghost wide auth-guest-btn">
+      <button type="button" id="closeAuthBtn" class="ghost wide auth-guest-btn" data-i18n="stayGuestBtn">
         Stay offline as Guest
       </button>
       <p class="auth-hint" id="authProviderHint"></p>
     </dialog>
     <dialog id="dw">
       <form id="fw" method="dialog">
-        <h3>💼 Wallets & Credit Cards</h3>
-        <p class="sub">Manage opening balances, custom accounts, & credit card limits.</p>
+        <h3 data-i18n="walletsModalTitle">💼 Wallets & Credit Cards</h3>
+        <p class="sub" data-i18n="walletsModalSub">Manage opening balances, custom accounts, & credit card limits.</p>
         <div id="wManageList" class="wallet-manage-list"></div>
         <details class="wallet-add-box" id="wAddBox">
-          <summary>+ Add Custom Wallet / Credit Card</summary>
+          <summary data-i18n="addCustomWalletSum">+ Add Custom Wallet / Credit Card</summary>
           <div class="row" style="margin-top:8px">
-            <label>Name<input id="wNewLabel" placeholder="HDFC / SBI Card" /></label>
-            <label style="max-width:76px">Icon<input id="wNewIcon" maxlength="4" placeholder="🏦" /></label>
+            <label><span data-i18n="nameLbl">Name</span><input id="wNewLabel" placeholder="HDFC / SBI Card" /></label>
+            <label style="max-width:76px"><span data-i18n="iconShortLbl">Icon</span><input id="wNewIcon" maxlength="4" placeholder="🏦" /></label>
           </div>
           <div class="row">
-            <label>Type
+            <label><span data-i18n="typeLbl">Type</span>
               <select id="wNewKind">
                 <option value="bank">🏦 Bank / UPI</option>
                 <option value="credit">💳 Credit Card</option>
                 <option value="cash">💵 Cash</option>
               </select>
             </label>
-            <label>Opening Bal<input id="wNewOpen" type="number" step="any" placeholder="0" /></label>
+            <label><span data-i18n="openingBalLbl">Opening Bal</span><input id="wNewOpen" type="number" step="any" placeholder="0" /></label>
           </div>
           <div class="row" id="wCreditFields" hidden>
-            <label>Credit Limit<input id="wNewLimit" type="number" min="0" step="any" placeholder="50000" /></label>
-            <label>Due Day (1-31)<input id="wNewDue" type="number" min="1" max="31" placeholder="5" /></label>
+            <label><span data-i18n="creditLimitLbl">Credit Limit</span><input id="wNewLimit" type="number" min="0" step="any" placeholder="50000" /></label>
+            <label><span data-i18n="dueDayLbl">Due Day (1-31)</span><input id="wNewDue" type="number" min="1" max="31" placeholder="5" /></label>
           </div>
-          <button type="button" id="wAddBtn" class="pri wide" style="margin-top:8px">+ Add Account</button>
+          <button type="button" id="wAddBtn" class="pri wide" style="margin-top:8px" data-i18n="addAccountBtn">+ Add Account</button>
         </details>
         <div class="acts">
-          <button value="save" class="pri">Save Balances</button>
-          <button value="cancel" formnovalidate>Close</button>
+          <button value="save" class="pri" data-i18n="saveBalancesBtn">Save Balances</button>
+          <button value="cancel" formnovalidate data-i18n="closeBtn">Close</button>
         </div>
       </form>
     </dialog>
     <dialog id="dGroup">
       <form id="fGroup" method="dialog">
         <div id="dGroupCreate" hidden>
-          <h3>✈️ New Shared Split Group</h3>
-          <label>Group / Trip Name<input id="grName" placeholder="Goa Trip / Flat 302" /></label>
-          <label>Members (comma separated)<input id="grMembers" placeholder="You, Rohan, Aman" /></label>
+          <h3 data-i18n="newGroupTitle">✈️ New Shared Split Group</h3>
+          <label><span data-i18n="groupNameLbl">Group / Trip Name</span><input id="grName" placeholder="Goa Trip / Flat 302" /></label>
+          <label><span data-i18n="membersLbl">Members (comma separated)</span><input id="grMembers" placeholder="You, Rohan, Aman" /></label>
           <div class="acts">
-            <button type="button" id="grCreateSaveBtn" class="pri">Create Group</button>
-            <button value="close" formnovalidate>Cancel</button>
+            <button type="button" id="grCreateSaveBtn" class="pri" data-i18n="createGroupBtn">Create Group</button>
+            <button value="close" formnovalidate data-i18n="cancelBtn">Cancel</button>
           </div>
         </div>
         <div id="dGroupRoom" hidden>
@@ -941,34 +954,34 @@
             <button value="close" class="close-x" formnovalidate aria-label="Close">✕</button>
           </div>
           <div class="group-share-bar">
-            <button type="button" id="grShareLinkBtn">🔗 Copy Invite Link</button>
-            <a id="grWaBtn" class="udhar-remind" target="_blank" rel="noopener">📲 Share Split</a>
-            <button type="button" id="grSyncBtn" class="ghost" hidden>☁️ Cloud Sync</button>
+            <button type="button" id="grShareLinkBtn" data-i18n="copyInviteBtn">🔗 Copy Invite Link</button>
+            <a id="grWaBtn" class="udhar-remind" target="_blank" rel="noopener" data-i18n="shareSplitBtn">📲 Share Split</a>
+            <button type="button" id="grSyncBtn" class="ghost" hidden data-i18n="cloudSyncBtn">☁️ Cloud Sync</button>
           </div>
           <div class="group-add-exp">
             <div class="row">
-              <input id="geDesc" placeholder="Expense (Hotel, Dinner...)" />
-              <input id="geAmt" type="number" min="0.01" step="any" placeholder="Amount" style="max-width:110px" />
+              <input id="geDesc" data-i18n-ph="geDescPh" placeholder="Expense (Hotel, Dinner...)" />
+              <input id="geAmt" type="number" min="0.01" step="any" data-i18n-ph="amtLbl" placeholder="Amount" style="max-width:110px" />
             </div>
             <div class="row" style="margin-top:6px">
               <select id="gePaidBy" aria-label="Paid by member"></select>
-              <button type="button" id="geAddExpBtn" class="pri" style="flex:none">+ Add Split</button>
+              <button type="button" id="geAddExpBtn" class="pri" style="flex:none" data-i18n="addSplitBtn">+ Add Split</button>
             </div>
           </div>
-          <h4 style="margin:10px 0 6px">Simplified Settlements</h4>
+          <h4 style="margin:10px 0 6px" data-i18n="simplifiedSettleTitle">Simplified Settlements</h4>
           <div id="grSettlements" class="group-settlements"></div>
-          <h4 style="margin:10px 0 6px">Group Expenses</h4>
+          <h4 style="margin:10px 0 6px" data-i18n="groupExpensesTitle">Group Expenses</h4>
           <ul id="grExpList" class="list"></ul>
           <div class="acts">
-            <button type="button" id="grDelBtn" class="danger">Delete Group</button>
-            <button value="close" class="pri" formnovalidate>Done</button>
+            <button type="button" id="grDelBtn" class="danger" data-i18n="deleteGroupBtn">Delete Group</button>
+            <button value="close" class="pri" formnovalidate data-i18n="doneBtn">Done</button>
           </div>
         </div>
       </form>
     </dialog>
     <dialog id="duSettle">
       <form id="fuSettle" method="dialog">
-        <h3>🤝 Settle Udhar</h3>
+        <h3 data-i18n="settleTitle">🤝 Settle Balance</h3>
         <p class="sub" id="uSettleInfo"></p>
         <label class="check-row">
           <input id="uSettleLog" type="checkbox" checked />
@@ -976,7 +989,7 @@
         </label>
         <div id="uSettleWalletWrap">
           <label>
-            Wallet
+            <span data-i18n="walletLbl">Wallet</span>
             <select id="uSettleWallet">
               <option value="upi">📱 UPI</option>
               <option value="cash">💵 Cash</option>
@@ -985,26 +998,26 @@
           </label>
         </div>
         <div class="acts">
-          <button value="save" class="pri">Mark Settled</button>
-          <button value="cancel" formnovalidate>Cancel</button>
+          <button value="save" class="pri" data-i18n="markSettledBtn">Mark Settled</button>
+          <button value="cancel" formnovalidate data-i18n="cancelBtn">Cancel</button>
         </div>
       </form>
     </dialog>
     <dialog id="dcsv">
       <form id="fcsv" method="dialog">
-        <h3>📥 Import CSV</h3>
+        <h3 data-i18n="impCsvTitle">📥 Import CSV</h3>
         <p class="sub" id="csvSummary"></p>
         <div id="csvPreview" class="csv-preview"></div>
         <div class="acts">
-          <button id="csvConfirmBtn" value="save" class="pri">Import Rows</button>
-          <button value="cancel" formnovalidate>Cancel</button>
+          <button id="csvConfirmBtn" value="save" class="pri" data-i18n="importRowsBtn">Import Rows</button>
+          <button value="cancel" formnovalidate data-i18n="cancelBtn">Cancel</button>
         </div>
       </form>
     </dialog>
     <dialog id="dImg" class="img-dialog">
       <form method="dialog">
         <div class="img-dialog-bar">
-          <b>📎 Receipt</b>
+          <b data-i18n="receiptTitle">📎 Receipt</b>
           <button value="close" class="close-x" aria-label="Close">✕</button>
         </div>
         <img id="dImgEl" alt="Transaction receipt" />

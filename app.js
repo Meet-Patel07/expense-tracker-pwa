@@ -242,6 +242,9 @@ function ensureDefaultState() {
     },
     S.cfg,
   );
+  if (!["en", "hi", "gu"].includes(S.cfg.lang)) {
+    S.cfg.lang = "en";
+  }
   if (!Array.isArray(S.cfg.noSpendDays)) S.cfg.noSpendDays = [];
   if (!S.cfg.walletOpening || typeof S.cfg.walletOpening !== "object") {
     S.cfg.walletOpening = { upi: 0, cash: 0, card: 0 };
@@ -652,7 +655,7 @@ function trow(t, i, selectable = false) {
         save();
         haptic(14);
         render();
-        toast("Deleted (swiped)", sn);
+        toast(L("deletedSwiped"), sn);
       } else if (dx >= 72) {
         blockClick = true;
         const sn = snap();
@@ -669,7 +672,7 @@ function trow(t, i, selectable = false) {
         save();
         haptic(12);
         render();
-        toast(`Repeated ${t.note || c.name} today ✔`, sn);
+        toast(L("repeatedToday", { item: t.note || c.name }), sn);
       }
       swiping = false;
     });
@@ -692,7 +695,7 @@ function trow(t, i, selectable = false) {
       if (selectable) return;
       const url = t.receipt || (await getReceiptBlob(t.id));
       if (url) openReceiptPreview(url);
-      else toast("Receipt photo unavailable offline on this device");
+      else toast(L("receiptUnavailableOffline"));
     };
   }
 
@@ -1083,7 +1086,7 @@ function logQuickPreset(preset) {
   const nowTs = Date.now();
   const tapSig = `${preset.type}|${preset.amt}|${preset.catId}|${String(preset.note || "").trim().toLowerCase()}`;
   if (lastQuickTap.key === tapSig && nowTs - lastQuickTap.ts < 1500) {
-    toast("Already logged just now!");
+    toast(L("alreadyLoggedNow"));
     return;
   }
   lastQuickTap = { key: tapSig, ts: nowTs };
@@ -1108,7 +1111,14 @@ function logQuickPreset(preset) {
   save();
   haptic(12);
   render();
-  toast(`Logged ${preset.icon} ${preset.note} · ${money(preset.amt)}`, sn);
+  toast(
+    L("loggedPresetToast", {
+      icon: preset.icon,
+      note: preset.note,
+      amt: money(preset.amt),
+    }),
+    sn,
+  );
 }
 
 function updateFilterBadges() {
@@ -1218,7 +1228,7 @@ function renderInsight(l, E) {
 
   if (!l.length) {
     box.hidden = false;
-    box.innerHTML = `<span>💡</span><span><b>Quick tip:</b> Upar ⚡ Quick log se 1-tap mein roz ka kharch add kar sakte ho.</span>`;
+    box.innerHTML = `<span>💡</span><span>${L("quickTipHtml")}</span>`;
     return;
   }
 
@@ -1228,7 +1238,10 @@ function renderInsight(l, E) {
   if (B && E > B && top) {
     const tc = cat(top[0]);
     box.hidden = false;
-    box.innerHTML = `<span>⚠️</span><span>Monthly budget cross hua — sabse zyada spend <b>${esc(tc.icon)} ${esc(tc.name)}</b> (${money(top[1])}) par hai.</span>`;
+    box.innerHTML = `<span>⚠️</span><span>${L("overBudgetInsightHtml", {
+      cat: `${esc(tc.icon)} ${esc(tc.name)}`,
+      amt: money(top[1]),
+    })}</span>`;
     return;
   }
 
@@ -1248,12 +1261,17 @@ function renderInsight(l, E) {
       const diffPct = Math.round(((E - prevE) / prevE) * 100);
       if (diffPct <= -5) {
         box.hidden = false;
-        box.innerHTML = `<span>📉</span><span>Badhiya! Pichle mahine ke pehle ${day} dino se <b>${Math.abs(diffPct)}% kam</b> kharch hua hai.</span>`;
+        box.innerHTML = `<span>📉</span><span>${L("lessSpendInsightHtml", {
+          day,
+          pct: Math.abs(diffPct),
+        })}</span>`;
         return;
       }
       if (diffPct >= 5) {
         box.hidden = false;
-        box.innerHTML = `<span>📈</span><span>Is mahine ab tak pichle mahine ke same days se <b>${diffPct}% zyada</b> spend chal raha hai.</span>`;
+        box.innerHTML = `<span>📈</span><span>${L("moreSpendInsightHtml", {
+          pct: diffPct,
+        })}</span>`;
         return;
       }
     }
@@ -1263,7 +1281,10 @@ function renderInsight(l, E) {
     const tc = cat(top[0]);
     const pct = Math.round((top[1] / E) * 100);
     box.hidden = false;
-    box.innerHTML = `<span>🏆</span><span>Top category: <b>${esc(tc.icon)} ${esc(tc.name)}</b> (${pct}% of this month's spend).</span>`;
+    box.innerHTML = `<span>🏆</span><span>${L("topCatInsightHtml", {
+      cat: `${esc(tc.icon)} ${esc(tc.name)}`,
+      pct,
+    })}</span>`;
     return;
   }
 
@@ -1285,8 +1306,8 @@ function rHome() {
   if (streakEl) {
     streakEl.hidden = false;
     streakEl.textContent = streak.count
-      ? `🔥 ${streak.count}d streak`
-      : "✨ Start streak";
+      ? L("streakCount", { count: streak.count })
+      : L("startStreak");
     streakEl.classList.toggle("active", streak.activeToday);
   }
 
@@ -1325,9 +1346,13 @@ function rHome() {
   }
 
   $("#hBud").innerHTML = B
-    ? `<div class="m2">${money(E)} of ${money(B)} budget · ${E > B ? money(E - B) + " over" : money(B - E) + " left"}</div>` +
-      pbar(E, B)
-    : '<div class="m2">Set a monthly budget in the Budgets tab</div>';
+    ? `<div class="m2">${L("budgetStatusLine", {
+        spent: money(E),
+        budget: money(B),
+        diff: E > B ? money(E - B) : money(B - E),
+        state: E > B ? L("overWord") : L("leftWord"),
+      })}</div>` + pbar(E, B)
+    : `<div class="m2">${esc(L("setMonthlyBudgetHint"))}</div>`;
 
   // Quick log bar & No-Spend Day button
   const qWrap = $("#hQuickWrap");
@@ -1699,10 +1724,10 @@ function rGoals() {
       btn.onclick = () => {
         let amt = 0;
         if (btn.dataset.gadd === "custom") {
-          const val = prompt(`Add money to "${g.name}":`, "1000");
+          const val = prompt(L("addMoneyToGoalPrompt", { name: g.name }), "1000");
           if (val === null) return;
           amt = parseAmount(val);
-          if (!Number.isFinite(amt) || amt <= 0) return toast("Invalid amount");
+          if (!Number.isFinite(amt) || amt <= 0) return toast(L("invalidAmt"));
         } else {
           amt = Number(btn.dataset.gadd);
         }
@@ -1713,8 +1738,8 @@ function rGoals() {
         render();
         toast(
           g.saved >= g.target
-            ? `🏆 Goal achieved: ${g.name}!`
-            : `Saved +${money(amt)} to ${g.name}`,
+            ? L("goalAchievedToast", { name: g.name })
+            : L("savedToGoalToast", { amt: money(amt), name: g.name }),
           sn,
         );
       };
@@ -1730,12 +1755,10 @@ function openUdharSettleModal(u) {
   settlingUdharId = u.id;
   const isRec = u.type === "rec";
   $("#uSettleInfo").textContent =
-    `${u.person} · ${isRec ? "Receiving" : "Paying"} ${money(u.amt)}`;
+    `${u.person} · ${isRec ? L("receivingWord") : L("payingWord")} ${money(u.amt)}`;
   $("#uSettleLog").checked = true;
   $("#uSettleWalletWrap").hidden = false;
-  $("#uSettleLogLabel").textContent = isRec
-    ? "Also add Income to my wallet"
-    : "Also add Expense to my wallet";
+  $("#uSettleLogLabel").textContent = isRec ? L("alsoAddInc") : L("alsoAddExp");
   $("#uSettleWallet").value = "upi";
   $("#duSettle").returnValue = "";
   $("#duSettle").showModal();
@@ -1764,8 +1787,16 @@ function rUdhar() {
   list.forEach((u, i) => {
     const isRec = u.type === "rec";
     const remMsg = isRec
-      ? `Hi ${u.person}, gentle reminder: ${money(u.amt)} is pending${u.note ? ` (${u.note})` : ""}. Please UPI when free!`
-      : `Hi ${u.person}, note: I need to pay you ${money(u.amt)}${u.note ? ` (${u.note})` : ""}.`;
+      ? L("waRemindRec", {
+          person: u.person,
+          amt: money(u.amt),
+          note: u.note ? ` (${u.note})` : "",
+        })
+      : L("waRemindPay", {
+          person: u.person,
+          amt: money(u.amt),
+          note: u.note ? ` (${u.note})` : "",
+        });
     const waHref = `https://wa.me/?text=${encodeURIComponent(remMsg)}`;
     const settledVia = u.settled && u.settledWallet ? ` · ${walletInfo(u.settledWallet).label}` : "";
     const li = $d.createElement("li");
@@ -1776,16 +1807,16 @@ function rUdhar() {
         <div class="ic" style="background:${isRec ? "#10b98122" : "#ef444422"}">${isRec ? "🤝" : "💸"}</div>
         <div class="b">
           <div class="t">${esc(u.person)}</div>
-          <div class="m">${isRec ? "To receive" : "To pay"} · ${esc(fmtDay(u.date))}${u.note ? " · " + esc(u.note) : ""}${esc(settledVia)}</div>
+          <div class="m">${esc(isRec ? L("uToRec") : L("uToPay"))} · ${esc(fmtDay(u.date))}${u.note ? " · " + esc(u.note) : ""}${esc(settledVia)}</div>
         </div>
         <div class="r">
           <b class="${isRec ? "pos" : "danger-txt"}">${isRec ? "+" : "−"}${money(u.amt)}</b>
         </div>
       </div>
       <div class="udhar-actions">
-        <button type="button" data-usettle="1">${u.settled ? "↻ Reopen" : "✔ Mark Settled"}</button>
-        ${!u.settled ? `<a class="udhar-remind" href="${waHref}" target="_blank" rel="noopener">📲 Remind</a>` : ""}
-        <button type="button" data-uedit="1" style="margin-left:auto">Edit</button>
+        <button type="button" data-usettle="1">${esc(u.settled ? L("reopenBtn") : L("markSettledIconBtn"))}</button>
+        ${!u.settled ? `<a class="udhar-remind" href="${waHref}" target="_blank" rel="noopener">${esc(L("remindBtn"))}</a>` : ""}
+        <button type="button" data-uedit="1" style="margin-left:auto">${esc(L("editBtn"))}</button>
       </div>
     `;
     li.querySelector("button[data-usettle]").onclick = () => {
@@ -1804,7 +1835,7 @@ function rUdhar() {
       save();
       haptic(10);
       render();
-      toast(`Reopened ${u.person}`, sn);
+      toast(L("reopenedEntry", { person: u.person }), sn);
     };
     li.querySelector("button[data-uedit]").onclick = () => editUdhar(u.id);
     ul.append(li);
@@ -2005,7 +2036,7 @@ function rSubs() {
         save();
         haptic(12);
         render();
-        toast(`Paid ${t.note || c.name} ✔`, sn);
+        toast(L("paidRepToast", { item: t.note || c.name }), sn);
       };
     }
     li.querySelector("button[data-spause]").onclick = () => {
@@ -2014,7 +2045,12 @@ function rSubs() {
       save();
       haptic(8);
       render();
-      toast(t.repPaused ? `Paused ${t.note || c.name}` : `Resumed ${t.note || c.name}`, sn);
+      toast(
+        t.repPaused
+          ? L("pausedRepToast", { item: t.note || c.name })
+          : L("resumedRepToast", { item: t.note || c.name }),
+        sn,
+      );
     };
     li.querySelector("button[data-sedit]").onclick = () => editX(t.id);
     ul.append(li);
@@ -2364,7 +2400,7 @@ function applyPrivacy() {
   const icon = $("#privacyIcon");
   const btn = $("#privacyToggle");
   if (icon) icon.textContent = on ? "🙈" : "👁️";
-  if (btn) btn.title = on ? "Privacy mode: ON (tap to reveal)" : "Privacy mode: Hide amounts";
+  if (btn) btn.title = on ? L("privacyTitleOn") : L("privacyTitleOff");
 }
 
 function updateSyncUI() {
@@ -2384,7 +2420,7 @@ function updateSyncUI() {
 
   if (!isCloudUser) {
     badge.hidden = false;
-    badge.textContent = "💾 Local";
+    badge.textContent = L("syncLocalShort");
     if (syncRow) syncRow.hidden = true;
     if (fsHelp) fsHelp.hidden = true;
     return;
@@ -2393,11 +2429,11 @@ function updateSyncUI() {
   badge.hidden = false;
   if (syncRow) syncRow.hidden = false;
   const labels = {
-    synced: ["☁️ Synced", "☁️ Synced across devices"],
-    syncing: ["🔄 Syncing", "🔄 Syncing with cloud..."],
-    offline: ["📴 Offline", "📴 Offline — will sync when online"],
-    setup: ["⚠️ Setup DB", "⚠️ Enable Firestore Database in Firebase Console"],
-    local: ["💾 Local", "💾 Saved locally"],
+    synced: [L("syncSyncedShort"), L("syncSyncedFull")],
+    syncing: [L("syncSyncingShort"), L("syncSyncingFull")],
+    offline: [L("syncOfflineShort"), L("syncOfflineFull")],
+    setup: [L("syncSetupShort"), L("syncSetupFull")],
+    local: [L("syncLocalShort"), L("syncLocalFull")],
   };
   const pair = labels[syncState] || labels.local;
   badge.textContent = pair[0];
@@ -2409,20 +2445,48 @@ const I18N = {
   en: {
     tabs: { home: "Home", tx: "Activity", bud: "Plan", rep: "Reports", set: "Settings" },
     nav: { home: "Home", tx: "Activity", bud: "Plan", rep: "Reports", set: "Settings" },
-    planTabs: { budgets: "🎯 Budgets", goals: "💎 Goals", udhar: "🤝 Udhar", subs: "🔁 Subs" },
+    planTabs: { budgets: "🎯 Budgets", goals: "💎 Goals", udhar: "🤝 Lend / Split", subs: "🔁 Subs" },
     exp: "Expense",
     inc: "Income",
     xfer: "⇄ Transfer",
     balLabel: "Balance this month",
     heroIncome: "▼ Income",
     heroSpent: "▲ Spent",
-    magicPh: "Quick add (e.g. chai 20 upi)",
+    magicPh: "Quick add (e.g. coffee 20 upi)",
     addBtn: "Add",
     quickLog: "⚡ Quick log",
     todaySpent: "Today spent",
     safeDay: "Safe / day",
     avgDay: "Avg / day",
     filtersBtn: "🔍 Filters",
+    advFiltersPlain: "Advanced filters",
+    resetFilters: "Reset filters",
+    homeFilterHelp: "Filters apply to transactions in the selected month.",
+    txFilterHelp: "Select a date range to search across months. Without a date range, transactions from the selected month are shown.",
+    optAll: "All",
+    optAllTypes: "All types",
+    optAllCats: "All categories",
+    optExpenses: "Expenses",
+    optIncome: "Income",
+    optTransfers: "Transfers",
+    optNewest: "Newest first",
+    optOldest: "Oldest first",
+    optAmtDesc: "Amount: High to Low",
+    optAmtAsc: "Amount: Low to High",
+    optSpendDesc: "Spending: High to Low",
+    optSpendAsc: "Spending: Low to High",
+    optNameAsc: "Name: A to Z",
+    optNameDesc: "Name: Z to A",
+    optBudAll: "All budget statuses",
+    optBudOver: "Over budget",
+    optBudWithin: "Within budget",
+    optBudLimited: "Budget limit set",
+    optBudUnlimited: "No budget limit",
+    minAmtPh: "Min amount",
+    maxAmtPh: "Max amount",
+    fromDateLbl: "From date",
+    toDateLbl: "To date",
+    searchCatsPh: "Search categories...",
     emptyFilter: "No transactions match these filters.",
     topSpending: "Top spending",
     recent: "Recent",
@@ -2442,10 +2506,10 @@ const I18N = {
     emptyGoals: "No savings goals yet. Create one for a trip, gadget, or emergency fund!",
     uToRec: "To Receive",
     uToPay: "To Pay",
-    uNetLbl: "Net Udhar",
-    udharLedger: "Udhar & Split Ledger",
-    addUdharBtn: "+ Add Udhar",
-    emptyUdhar: "No pending udhar or splits. All settled! 🎉",
+    uNetLbl: "Net Balance",
+    udharLedger: "Lend & Borrow Ledger",
+    addUdharBtn: "+ Add Entry",
+    emptyUdhar: "No pending lend or borrow entries. All settled! 🎉",
     subMonthlyLbl: "Monthly fixed",
     subActiveLbl: "Active bills",
     subDue7Lbl: "Due in 7d",
@@ -2465,12 +2529,14 @@ const I18N = {
     setCur: "Currency symbol",
     setLang: "Language",
     setAccent: "Theme accent color",
-    setWalletBal: "Wallet opening balances",
-    setBalancesBtn: "Set Balances",
+    setWalletBal: "Wallets & Credit Cards",
+    setBalancesBtn: "Manage Wallets",
     setPin: "App 4-digit PIN lock",
     setAutoLock: "Auto-lock on tab return",
+    setBio: "Biometric / Passkey unlock",
     setRem: "Daily 9 PM check-in reminder",
     setPdfScope: "PDF export scope",
+    btnPdfQuick: "⬇ PDF",
     btnShare: "📤 Share Summary",
     btnExpCsv: "📊 Export CSV",
     btnImpCsv: "📥 Import CSV",
@@ -2480,98 +2546,654 @@ const I18N = {
     btnDelAll: "🗑 Delete all transactions",
     deviceNote: "All data is stored only on this device. Export a backup now and then.",
     receiptLbl: "📎 Receipt photo",
+    amtLbl: "Amount",
+    clearBtn: "Clear",
+    fxAmtPh: "Foreign amt",
+    fxRatePh: "Rate",
+    convertBtn: "Convert",
+    catLbl: "Category",
+    addNewCatLink: "+ Add New Category",
+    walletLbl: "Wallet",
+    fromWalletLbl: "From Wallet",
+    toWalletLbl: "To Wallet",
+    noteLbl: "Note",
+    notePh: "Add a note",
+    dateLbl: "Date",
+    repeatLbl: "Repeat",
+    repOnce: "Once",
+    repDaily: "Every day",
+    repWeekly: "Every week",
+    repMonthly: "Every month",
+    repYearly: "Every year",
+    splitBillLbl: "🍕 Split bill with friends",
+    catModalTitle: "Category",
+    nameLbl: "Name",
+    catNamePh: "Category name",
+    iconLbl: "Icon (emoji)",
+    iconShortLbl: "Icon",
+    typeLbl: "Type",
+    noLimitPh: "No limit",
+    goalModalTitle: "Savings Goal",
+    goalNameLbl: "Goal Name",
+    goalNamePh: "Goal name",
+    targetAmtLbl: "Target Amount",
+    alreadySavedLbl: "Already Saved",
+    duTitle: "Lend / Borrow",
+    personLbl: "Person Name",
+    personPh: "Person name",
+    walletsModalTitle: "💼 Wallets & Credit Cards",
+    walletsModalSub: "Manage opening balances, custom accounts, & credit card limits.",
+    addCustomWalletSum: "+ Add Custom Wallet / Credit Card",
+    openingBalLbl: "Opening Bal",
+    creditLimitLbl: "Credit Limit",
+    dueDayLbl: "Due Day (1-31)",
+    addAccountBtn: "+ Add Account",
+    saveBalancesBtn: "Save Balances",
+    closeBtn: "Close",
+    newGroupTitle: "✈️ New Shared Split Group",
+    groupNameLbl: "Group / Trip Name",
+    membersLbl: "Members (comma separated)",
+    createGroupBtn: "Create Group",
+    copyInviteBtn: "🔗 Copy Invite Link",
+    shareSplitBtn: "📲 Share Split",
+    cloudSyncBtn: "☁️ Cloud Sync",
+    geDescPh: "Expense (Hotel, Dinner...)",
+    addSplitBtn: "+ Add Split",
+    simplifiedSettleTitle: "Simplified Settlements",
+    groupExpensesTitle: "Group Expenses",
+    deleteGroupBtn: "Delete Group",
+    doneBtn: "Done",
+    settleTitle: "🤝 Settle Balance",
+    markSettledBtn: "Mark Settled",
+    impCsvTitle: "📥 Import CSV",
+    importRowsBtn: "Import Rows",
+    receiptTitle: "📎 Receipt",
+    authTitle: "Cloud Sync & Account",
+    authSub: "Sign in with Google to keep your data synced across phone and laptop.",
+    googleBtnText: "Continue with Google",
+    stayGuestBtn: "Stay offline as Guest",
+    signInBtn: "Sign In / Sync",
+    signOutBtn: "Sign Out",
+    syncNowBtn: "↻ Sync now",
+    fsSetupSummary: "☁️ Enable Cross-Device Firestore Database",
+    fsSetupDesc: "To enable real-time database sync across phone and laptop, create a Firestore Database in Firebase Console and publish the repository firestore.rules file under Firestore Rules.",
+    gSetupSummary: "🔗 Enable Live Google Sign-In (Firebase)",
+    gSetupDesc: "To enable Google Sign-In, paste your Firebase Web Config into auth-config.js and add your domain to Firebase Authorized Domains. Guest mode continues to work 100% offline.",
+    groupSplitHeading: "✈️ Shared Trip / Flat Split",
+    joinGroupBtn: "🔗 Join",
+    newGroupBtn: "+ New Group",
+    groupJoinPh: "Paste group invite link or code...",
+    joinRoomBtn: "Join Room",
+    emptyGroups: "Create a group for trips or flatmates — automatically calculates who owes whom!",
+    offlineBanner: "📡 You're offline, but your data is safe on this device.",
+    undoBtn: "Undo",
     saveBtn: "Save",
     cancelBtn: "Cancel",
     deleteBtn: "Delete",
     budgetRolloverLbl: "Rollover unused category budget",
-    groupSplitHeading: "✈️ Shared Trip / Flat Split",
-    setBio: "Biometric / Passkey unlock",
+    streakCount: "🔥 {count}d streak",
+    startStreak: "✨ Start streak",
+    overWord: "over",
+    leftWord: "left",
+    budgetStatusLine: "{spent} of {budget} budget · {diff} {state}",
+    setMonthlyBudgetHint: "Set a monthly budget in the Budgets tab",
+    quickTipHtml: "<b>Quick tip:</b> Use Quick log above to record daily expenses in 1 tap.",
+    overBudgetInsightHtml: "Monthly budget exceeded — top spend is on <b>{cat}</b> ({amt}).",
+    lessSpendInsightHtml: "Great! You spent <b>{pct}% less</b> in the first {day} days compared to last month.",
+    moreSpendInsightHtml: "You've spent <b>{pct}% more</b> so far compared to the same days last month.",
+    topCatInsightHtml: "Top category: <b>{cat}</b> ({pct}% of this month's spend).",
+    waRemindRec: "Hi {person}, gentle reminder: {amt} is pending{note}. Please send via UPI when free!",
+    waRemindPay: "Hi {person}, note: I need to pay you {amt}{note}.",
+    markSettledIconBtn: "✔ Mark Settled",
+    reopenBtn: "↻ Reopen",
+    remindBtn: "📲 Remind",
+    editBtn: "Edit",
+    reopenedEntry: "Reopened {person}",
+    setPinBtn: "Set PIN",
+    pinOnBtn: "PIN On 🔒 (Remove)",
+    onLockBtn: "On 🔒",
+    offBtn: "Off",
+    pinRequiredBtn: "Set PIN first",
+    lockNowBtn: "🔒 Lock Now",
+    autoLockNeedPin: "Set a 4-digit PIN above first. Automatically locks the app if you leave this tab for 5+ seconds.",
+    autoLockOffHelp: "Off — Switch on to lock automatically after 5s away from this tab, or tap Lock Now to lock immediately.",
+    autoLockOnHelp: "Active ✔ — App locks automatically if you leave this tab for 5+ seconds.",
+    onBioBtn: "On 🧬",
+    onRemBtn: "On (9 PM) 🔔",
+    pdfScopeAllOpt: "All Time",
+    pdfScopeMonthOpt: "Selected Month ({month})",
+    pdfScopeAllHelp: "Exports all {count} transactions across your full history. Tap ⬇ PDF to download.",
+    pdfScopeMonthHelp: "Exports {count} transactions from {month} only (switch month on Home). Tap ⬇ PDF to download.",
+    accGoogle: "Google Cloud Account",
+    accFirebase: "Cloud Email Account",
+    accLocal: "Local Device Account",
+    accGuest: "Guest Mode (Device Only)",
+    syncSyncedShort: "☁️ Synced",
+    syncSyncedFull: "☁️ Synced across devices",
+    syncSyncingShort: "🔄 Syncing",
+    syncSyncingFull: "🔄 Syncing with cloud...",
+    syncOfflineShort: "📴 Offline",
+    syncOfflineFull: "📴 Offline — will sync when online",
+    syncSetupShort: "⚠️ Setup DB",
+    syncSetupFull: "⚠️ Enable Firestore Database in Firebase Console",
+    syncLocalShort: "💾 Local",
+    syncLocalFull: "💾 Saved locally",
+    splitPreviewTxt: "Your share: {mine} · To Receive: {lend}",
+    enterTotalAmt: "Enter total bill amount above",
+    errValidAmt: "Please enter a valid amount.",
+    errSameWallet: "From and To wallets must be different.",
+    errPickCat: "Please pick a category.",
+    savedOk: "Saved ✔",
+    savedSplitMsg: "Saved {mine} + {lend} to receive ({name})",
+    transferredMsg: "Transferred {amt} ({from} → {to})",
+    catBudgetExceeded: "⚠️ {cat} budget exceeded",
+    monthlyBudgetExceeded: "⚠️ Monthly budget exceeded",
+    savedStreak: "Saved ✔ · 🔥 {count}d streak!",
+    deletedMsg: "Deleted",
+    savedSplitEntry: "Saved entry with {person}",
+    deletedSplitEntry: "Entry deleted",
+    settledNotePrefix: "Settled: {person}",
+    settledWithWallet: "Settled with {person} & updated {wallet} ✔",
+    settledWith: "Settled with {person} ✔",
+    receivingWord: "Receiving",
+    payingWord: "Paying",
+    alsoAddInc: "Also add Income to my wallet",
+    alsoAddExp: "Also add Expense to my wallet",
+    notifTitle: "Expense Tracker Reminder 💰",
+    notifBody: "Did you log today's expenses? Tap to add in 1 tap or mark a No-Spend Day!",
+    authNoConfigErr: "Add your Firebase Web Config to auth-config.js to enable Google Sign-In (or use Guest mode).",
+    authHintFb: "Uses official Google Sign-In via Firebase — your password is never entered on this site.",
+    authHintGuest: "Guest mode active. Add Firebase config in auth-config.js to enable Google Sign-In.",
+    signedOutToast: "Signed out (Guest mode active)",
+    pinTitleUnlock: "Enter 4-Digit PIN",
+    pinSubUnlock: "Unlock your expense tracker",
+    pinTitleCreate: "Create 4-Digit PIN",
+    pinSubCreate: "Choose a 4-digit app lock PIN",
+    pinTitleConfirm: "Confirm PIN",
+    pinSubConfirm: "Re-enter your 4-digit PIN",
+    pinTitleDisable: "Remove PIN Lock",
+    pinSubDisable: "Enter your current 4-digit PIN",
+    pinMismatch: "PINs did not match. Try again.",
+    pinIncorrect: "Incorrect PIN. Try again.",
+    pinEnabledToast: "🔒 4-Digit PIN Lock enabled!",
+    pinRemovedToast: "PIN Lock removed",
+    autoLockOnToast: "🔒 Auto-lock on tab return enabled",
+    autoLockOffToast: "Auto-lock turned off",
+    bioSetPinFirst: "Set a 4-digit PIN first as fallback 🔒",
+    bioDisabledToast: "Biometric unlock disabled",
+    bioHardwareUnavail: "Fingerprint / Face ID hardware unavailable in this browser",
+    bioEnabledToast: "🧬 Biometric / Passkey unlock enabled!",
+    bioErrFallback: "Biometrics unavailable — enter your 4-digit PIN.",
+    langUpdatedToast: "Language updated ✔",
+    addedLedgerToast: "Added {amt} to Lend & Borrow Ledger 🤝",
+    groupSplitNote: "{name} group split",
+    dupWarnMsg: "⚠️ Possible duplicate: {amt} already logged today.",
+    overspendWarnMsg: "📈 Overspend alert: {amt} is 3x+ your 30d daily avg ({avg}).",
+    pdfPendingSummary: "Pending Lend / Borrow — To Receive: {rec} | To Pay: {pay}",
+    pdfGoalsSummary: "Savings Goals ({count}): {amt} saved",
+    deletedSwiped: "Deleted (swiped)",
+    repeatedToday: "Repeated {item} today ✔",
+    receiptUnavailableOffline: "Receipt photo unavailable offline on this device",
+    alreadyLoggedNow: "Already logged just now!",
+    loggedPresetToast: "Logged {icon} {note} · {amt}",
+    invalidAmt: "Invalid amount",
+    addMoneyToGoalPrompt: 'Add money to "{name}":',
+    goalAchievedToast: "🏆 Goal achieved: {name}!",
+    savedToGoalToast: "Saved +{amt} to {name}",
+    goalSavedToast: "Goal saved: {name}",
+    goalDeletedToast: "Goal deleted",
+    paidRepToast: "Paid {item} ✔",
+    pausedRepToast: "Paused {item}",
+    resumedRepToast: "Resumed {item}",
+    privacyTitleOn: "Privacy mode: ON (tap to reveal)",
+    privacyTitleOff: "Privacy mode: Hide amounts",
+    noSpendRemoved: "No-Spend Day removed",
+    noSpendLogged: "🎉 No-Spend Day logged! Streak alive 🔥",
+    rolloverOnToast: "Budget Rollover ON ✔ (unused limits carry forward)",
+    rolloverOffToast: "Budget Rollover OFF",
+    magicEmptyToast: "Type amount + item, e.g. 'coffee 20 cash'",
+    magicNoAmtToast: "Could not detect an amount in that text",
+    magicPasteFirstToast: "Paste bill or SMS text first",
+    imgAttachErr: "Could not attach image",
+    fxInvalidToast: "Enter valid foreign amount and rate",
+    fxConvertedToast: "Converted {fxAmt} {code} = {amt} ✔",
+    voiceUnavailableToast: "Voice input unavailable",
+    catDeletedToast: "Category deleted",
+    themeAutoMsg: "Theme: Auto (follows your device)",
+    themeLightMsg: "Theme: Light",
+    themeDarkMsg: "Theme: Dark",
+    themeAmoledMsg: "Theme: Pure Black AMOLED 🖤",
+    pdfLibErr: "PDF library could not load. Check your internet connection.",
+    backupExportedReceipts: "Backup exported (with {count} receipt photos) ⬆",
+    backupExported: "Backup exported ⬆",
+    confirmRestoreBackup: "Replace all current data with this backup?",
+    backupRestoredToast: "Backup restored ✔",
+    invalidBackupErr: "This is not a valid backup file.",
+    noTxToDelete: "No transactions to delete",
+    confirmDeleteAllTx: "Delete ALL transactions? Categories are kept.",
+    allTxDeletedToast: "All transactions deleted",
+    syncedFirestoreToast: "☁️ Synced with Firestore DB!",
+    syncFailToast: "⚠️ Cloud sync failed — check Firestore rules",
+    quickMissingToast: "Enter label, valid amount, and category",
+    quickAddedToast: "Added shortcut: {label}",
+    privacyOnToast: "🙈 Privacy mode ON",
+    privacyOffToast: "👁️ Amounts visible",
+    notifUnsupported: "Notifications not supported in this browser",
+    notifDenied: "Notification permission denied",
+    remEnabledToast: "🔔 Daily 9 PM check-in enabled!",
+    remOffToast: "Reminder turned off",
+    csvExportedToast: "Exported CSV 📊",
+    csvReadErr: "Could not read CSV file",
+    csvNoValidRows: "No valid rows found. Ensure CSV has Date and Amount columns.",
+    csvFoundRows: "Found {count} rows · Expense {exp} · Income {inc}",
+    csvMoreRows: "+ {count} more rows...",
+    csvImportedToast: "Imported {count} transactions 📥",
+    summaryCopiedToast: "Summary copied to clipboard! 📋",
+    deletedOneToast: "Deleted 1 transaction",
+    deletedManyToast: "Deleted {count} transactions",
+    confirmReassignWallet: "Reassign {count} transactions to UPI and remove {label}?",
+    removedWalletToast: "Removed {label}",
+    enterWalletName: "Enter wallet or card name",
+    maxWalletsToast: "Maximum 30 wallets allowed",
+    addedWalletToast: "Added {icon} {label} ✔",
+    walletsUpdatedToast: "Wallets & balances updated ✔",
+    accentUpdatedToast: "Accent: {label} ✔",
+    invalidGroupInvite: "Invalid group invite link or code",
+    joinedGroupToast: 'Joined group "{name}" ✈️',
+    allSettledMsg: "Everyone is settled up! 🎉",
+    addToLedgerBtn: "+ Ledger",
+    noGroupExpYet: "No expenses in this group yet.",
+    paidByDate: "Paid by {by} · {date}",
+    pasteInviteToast: "Paste an invite link or code",
+    groupReqToast: "Enter group name & at least 2 members",
+    createdGroupToast: 'Created group "{name}" ✈️',
+    groupExpReqToast: "Enter expense description and valid amount",
+    addedSplitToast: "Added {amt} split ✔",
+    inviteCopiedToast: "Invite link copied! 🔗 Share with friends",
+    copyInvitePrompt: "Copy invite link:",
+    groupSyncedToast: "☁️ Group synced to Firestore!",
+    groupSyncFailToast: "Could not sync group to cloud",
+    confirmDeleteGroup: 'Delete group "{name}"?',
+    deletedGroupToast: 'Deleted "{name}"',
   },
-  hinglish: {
-    tabs: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
-    nav: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
-    planTabs: { budgets: "🎯 Budgets", goals: "💎 Goals", udhar: "🤝 Udhar", subs: "🔁 Bills" },
-    exp: "Kharch",
-    inc: "Aamdani",
-    xfer: "⇄ Transfer",
-    balLabel: "Is mahine ka balance",
-    heroIncome: "▼ Aamdani",
-    heroSpent: "▲ Kharch",
-    magicPh: "Jaldi add (jaise chai 20 upi)",
-    addBtn: "Add",
-    quickLog: "⚡ Jaldi add",
-    todaySpent: "Aaj spent",
-    safeDay: "Safe / day",
-    avgDay: "Avg / day",
-    filtersBtn: "🔍 Filters",
-    emptyFilter: "Is filter mein koi entry nahi mili.",
-    topSpending: "Sabse zyada kharch",
-    recent: "Haal hi ke hisab",
-    emptyHome: "Abhi koi entry nahi hai. ＋ dabakar shuru karo.",
-    searchPh: "Khojo...",
-    selectAll: "Sab select",
-    delBtn: "🗑 Mitao",
-    advFilters: "⚙️ Advanced filters",
-    emptyTx: "Koi transaction nahi mila.",
-    monthlyBudget: "Mahine ka budget",
-    filterCats: "Categories filter karo",
-    catBudgets: "Category budget",
-    addCatBtn: "+ Nayi Category",
-    incCats: "Aamdani categories",
-    savGoals: "Bachat Goals",
-    newGoalBtn: "+ Naya Goal",
-    emptyGoals: "Abhi koi bachat goal nahi hai. Trip ya emergency fund banao!",
-    uToRec: "Lena Hai",
-    uToPay: "Dena Hai",
-    uNetLbl: "Net Udhar",
-    udharLedger: "Udhar aur Split Khata",
-    addUdharBtn: "+ Udhar Jodo",
-    emptyUdhar: "Koi pending udhar nahi hai. Sab hisab barabar! 🎉",
-    subMonthlyLbl: "Mahine ke bills",
-    subActiveLbl: "Active bills",
-    subDue7Lbl: "Agle 7 din",
-    subsHub: "Subscriptions aur Bills",
-    addSubBtn: "+ Naya Bill / Sub",
-    emptySubs: "Abhi koi recurring bill ya subscription nahi hai!",
-    statSpent: "Kharch",
-    statSaved: "Bachat",
-    spendByCat: "Category ke hisab se kharch",
-    heatmapTitle: "Mahine ka heatmap",
-    dailySpendTitle: "Rozana kharch",
-    byWallet: "Wallet ke hisab se",
-    topSpends: "Top kharche",
-    tripTags: "Trip aur event #tags",
-    last6Mo: "Pichle 6 mahine",
-    yearSummary: "Saal ka hisab",
-    setCur: "Currency symbol",
-    setLang: "Bhasha (Language)",
-    setAccent: "Theme color",
-    setWalletBal: "Wallet shuruati balance",
-    setBalancesBtn: "Balance Set",
-    setPin: "4-digit PIN lock",
-    setAutoLock: "Tab change par Auto-lock",
-    setRem: "Raat 9 PM reminder",
-    setPdfScope: "PDF export range",
-    btnShare: "📤 Summary Share",
-    btnExpCsv: "📊 CSV Export",
-    btnImpCsv: "📥 CSV Import",
-    btnExpPdf: "⬇ PDF Export",
-    btnBackup: "⬆ Backup",
-    btnRestore: "⬇ Restore",
-    btnDelAll: "🗑 Saare hisab delete karo",
-    deviceNote: "Aapka data phone par safe rehta hai. Kabhi-kabhi backup lete raho.",
-    receiptLbl: "📎 Bill photo",
-    saveBtn: "Save",
-    cancelBtn: "Cancel",
-    deleteBtn: "Delete",
-    budgetRolloverLbl: "Bacha hua category budget aage le jao",
-    groupSplitHeading: "✈️ Trip / Roommate Split Group",
-    setBio: "Fingerprint / Face ID unlock",
+  hi: {
+    tabs: { home: "होम", tx: "लेन-देन", bud: "प्लान", rep: "रिपोर्ट", set: "सेटिंग्स" },
+    nav: { home: "होम", tx: "लेन-देन", bud: "प्लान", rep: "रिपोर्ट", set: "सेटिंग्स" },
+    planTabs: { budgets: "🎯 बजट", goals: "💎 लक्ष्य", udhar: "🤝 उधार / स्प्लिट", subs: "🔁 बिल" },
+    exp: "खर्च",
+    inc: "आय",
+    xfer: "⇄ ट्रांसफर",
+    balLabel: "इस महीने का बैलेंस",
+    heroIncome: "▼ आय",
+    heroSpent: "▲ खर्च",
+    magicPh: "त्वरित जोड़ें (जैसे chai 20 upi)",
+    addBtn: "जोड़ें",
+    quickLog: "⚡ त्वरित प्रविष्टि",
+    todaySpent: "आज का खर्च",
+    safeDay: "सुरक्षित / दिन",
+    avgDay: "औसत / दिन",
+    filtersBtn: "🔍 फ़िल्टर",
+    advFiltersPlain: "उन्नत फ़िल्टर",
+    resetFilters: "फ़िल्टर रीसेट करें",
+    homeFilterHelp: "फ़िल्टर चुने गए महीने के लेन-देन पर लागू होते हैं।",
+    txFilterHelp: "कई महीनों में खोजने के लिए तारीख चुनें। बिना तारीख के केवल चुना गया महीना दिखता है।",
+    optAll: "सभी",
+    optAllTypes: "सभी प्रकार",
+    optAllCats: "सभी श्रेणियाँ",
+    optExpenses: "खर्च",
+    optIncome: "आय",
+    optTransfers: "ट्रांसफर",
+    optNewest: "नवीनतम पहले",
+    optOldest: "पुराने पहले",
+    optAmtDesc: "राशि: अधिक से कम",
+    optAmtAsc: "राशि: कम से अधिक",
+    optSpendDesc: "खर्च: अधिक से कम",
+    optSpendAsc: "खर्च: कम से अधिक",
+    optNameAsc: "नाम: A से Z",
+    optNameDesc: "नाम: Z से A",
+    optBudAll: "सभी बजट स्थिति",
+    optBudOver: "बजट से अधिक",
+    optBudWithin: "बजट के भीतर",
+    optBudLimited: "सीमा तय है",
+    optBudUnlimited: "कोई सीमा नहीं",
+    minAmtPh: "न्यूनतम राशि",
+    maxAmtPh: "अधिकतम राशि",
+    fromDateLbl: "शुरुआती तारीख",
+    toDateLbl: "अंतिम तारीख",
+    searchCatsPh: "श्रेणी खोजें...",
+    emptyFilter: "इन फ़िल्टर से कोई लेन-देन नहीं मिला।",
+    topSpending: "सर्वाधिक खर्च",
+    recent: "हाल के लेन-देन",
+    emptyHome: "अभी कोई लेन-देन नहीं है। शुरू करने के लिए ＋ दबाएँ।",
+    searchPh: "खोजें...",
+    selectAll: "सभी चुनें",
+    delBtn: "🗑 हटाएँ",
+    advFilters: "⚙️ उन्नत फ़िल्टर",
+    emptyTx: "कोई लेन-देन नहीं मिला।",
+    monthlyBudget: "मासिक बजट",
+    filterCats: "श्रेणियाँ फ़िल्टर करें",
+    catBudgets: "श्रेणी बजट",
+    addCatBtn: "+ नई श्रेणी",
+    incCats: "आय की श्रेणियाँ",
+    savGoals: "बचत लक्ष्य",
+    newGoalBtn: "+ नया लक्ष्य",
+    emptyGoals: "अभी कोई बचत लक्ष्य नहीं है। यात्रा या आपातकालीन फंड के लिए बनाएँ!",
+    uToRec: "लेना है",
+    uToPay: "देना है",
+    uNetLbl: "कुल शेष",
+    udharLedger: "उधार और स्प्लिट खाता",
+    addUdharBtn: "+ प्रविष्टि जोड़ें",
+    emptyUdhar: "कोई बकाया उधार नहीं है। सब हिसाब पूरा! 🎉",
+    subMonthlyLbl: "मासिक निश्चित",
+    subActiveLbl: "सक्रिय बिल",
+    subDue7Lbl: "7 दिनों में देय",
+    subsHub: "सब्सक्रिप्शन और बिल",
+    addSubBtn: "+ बिल / सब जोड़ें",
+    emptySubs: "अभी कोई आवर्ती बिल या सब्सक्रिप्शन नहीं है।",
+    statSpent: "खर्च",
+    statSaved: "बचत",
+    spendByCat: "श्रेणी के अनुसार खर्च",
+    heatmapTitle: "मासिक खर्च हीटमैप",
+    dailySpendTitle: "दैनिक खर्च",
+    byWallet: "वॉलेट के अनुसार",
+    topSpends: "शीर्ष खर्च",
+    tripTags: "यात्रा और इवेंट #टैग",
+    last6Mo: "पिछले 6 महीने",
+    yearSummary: "वार्षिक सारांश",
+    setCur: "मुद्रा चिह्न",
+    setLang: "भाषा",
+    setAccent: "थीम रंग",
+    setWalletBal: "वॉलेट और क्रेडिट कार्ड",
+    setBalancesBtn: "वॉलेट प्रबंधित करें",
+    setPin: "ऐप 4-अंकीय पिन लॉक",
+    setAutoLock: "टैब बदलने पर ऑटो-लॉक",
+    setBio: "बायोमेट्रिक / पासकी अनलॉक",
+    setRem: "रोज़ रात 9 बजे रिमाइंडर",
+    setPdfScope: "PDF एक्सपोर्ट सीमा",
+    btnPdfQuick: "⬇ PDF",
+    btnShare: "📤 सारांश साझा करें",
+    btnExpCsv: "📊 CSV एक्सपोर्ट",
+    btnImpCsv: "📥 CSV इम्पोर्ट",
+    btnExpPdf: "⬇ PDF एक्सपोर्ट",
+    btnBackup: "⬆ बैकअप",
+    btnRestore: "⬇ रिस्टोर",
+    btnDelAll: "🗑 सभी लेन-देन हटाएँ",
+    deviceNote: "आपका डेटा इस डिवाइस पर सुरक्षित रहता है। समय-समय पर बैकअप लें।",
+    receiptLbl: "📎 रसीद फ़ोटो",
+    amtLbl: "राशि",
+    clearBtn: "साफ़ करें",
+    fxAmtPh: "विदेशी राशि",
+    fxRatePh: "दर",
+    convertBtn: "बदलें",
+    catLbl: "श्रेणी",
+    addNewCatLink: "+ नई श्रेणी जोड़ें",
+    walletLbl: "वॉलेट",
+    fromWalletLbl: "किस वॉलेट से",
+    toWalletLbl: "किस वॉलेट में",
+    noteLbl: "नोट",
+    notePh: "नोट जोड़ें",
+    dateLbl: "तारीख",
+    repeatLbl: "दोहराएँ",
+    repOnce: "एक बार",
+    repDaily: "हर दिन",
+    repWeekly: "हर सप्ताह",
+    repMonthly: "हर महीने",
+    repYearly: "हर साल",
+    splitBillLbl: "🍕 दोस्तों के साथ बिल बाँटें",
+    catModalTitle: "श्रेणी",
+    nameLbl: "नाम",
+    catNamePh: "श्रेणी का नाम",
+    iconLbl: "आइकन (इमोजी)",
+    iconShortLbl: "आइकन",
+    typeLbl: "प्रकार",
+    noLimitPh: "कोई सीमा नहीं",
+    goalModalTitle: "बचत लक्ष्य",
+    goalNameLbl: "लक्ष्य का नाम",
+    goalNamePh: "लक्ष्य का नाम",
+    targetAmtLbl: "लक्ष्य राशि",
+    alreadySavedLbl: "पहले से बचत",
+    duTitle: "उधार / स्प्लिट",
+    personLbl: "व्यक्ति का नाम",
+    personPh: "व्यक्ति का नाम",
+    walletsModalTitle: "💼 वॉलेट और क्रेडिट कार्ड",
+    walletsModalSub: "शुरुआती बैलेंस, कस्टम खाते और क्रेडिट कार्ड सीमा प्रबंधित करें।",
+    addCustomWalletSum: "+ नया वॉलेट / क्रेडिट कार्ड जोड़ें",
+    openingBalLbl: "शुरुआती बैलेंस",
+    creditLimitLbl: "क्रेडिट सीमा",
+    dueDayLbl: "देय दिन (1-31)",
+    addAccountBtn: "+ खाता जोड़ें",
+    saveBalancesBtn: "बैलेंस सहेजें",
+    closeBtn: "बंद करें",
+    newGroupTitle: "✈️ नया साझा स्प्लिट ग्रुप",
+    groupNameLbl: "ग्रुप / यात्रा का नाम",
+    membersLbl: "सदस्य (कॉमा से अलग)",
+    createGroupBtn: "ग्रुप बनाएँ",
+    copyInviteBtn: "🔗 लिंक कॉपी करें",
+    shareSplitBtn: "📲 हिसाब साझा करें",
+    cloudSyncBtn: "☁️ क्लाउड सिंक",
+    geDescPh: "खर्च (होटल, डिनर...)",
+    addSplitBtn: "+ स्प्लिट जोड़ें",
+    simplifiedSettleTitle: "सरल निपटान",
+    groupExpensesTitle: "ग्रुप खर्च",
+    deleteGroupBtn: "ग्रुप हटाएँ",
+    doneBtn: "पूर्ण",
+    settleTitle: "🤝 हिसाब निपटाएँ",
+    markSettledBtn: "निपटान पूरा",
+    impCsvTitle: "📥 CSV इम्पोर्ट",
+    importRowsBtn: "प्रविष्टियाँ इम्पोर्ट करें",
+    receiptTitle: "📎 रसीद",
+    authTitle: "क्लाउड सिंक और खाता",
+    authSub: "फ़ोन और लैपटॉप पर डेटा सिंक रखने के लिए Google से साइन इन करें।",
+    googleBtnText: "Google से जारी रखें",
+    stayGuestBtn: "गेस्ट के रूप में ऑफ़लाइन रहें",
+    signInBtn: "साइन इन / सिंक",
+    signOutBtn: "साइन आउट",
+    syncNowBtn: "↻ अभी सिंक करें",
+    fsSetupSummary: "☁️ क्रॉस-डिवाइस Firestore डेटाबेस सक्षम करें",
+    fsSetupDesc: "फ़ोन और लैपटॉप पर लाइव सिंक के लिए Firebase Console में Firestore Database बनाएँ और firestore.rules प्रकाशित करें।",
+    gSetupSummary: "🔗 लाइव Google साइन-इन सक्षम करें",
+    gSetupDesc: "Google साइन-इन के लिए auth-config.js में अपना Firebase Web Config जोड़ें। तब तक गेस्ट मोड पूरी तरह ऑफ़लाइन काम करता है।",
+    groupSplitHeading: "✈️ साझा यात्रा / रूममेट स्प्लिट",
+    joinGroupBtn: "🔗 जुड़ें",
+    newGroupBtn: "+ नया ग्रुप",
+    groupJoinPh: "ग्रुप लिंक या कोड पेस्ट करें...",
+    joinRoomBtn: "ग्रुप से जुड़ें",
+    emptyGroups: "यात्रा या फ्लैटमेट्स के लिए ग्रुप बनाएँ — अपने-आप हिसाब निकलता है!",
+    offlineBanner: "📡 आप ऑफ़लाइन हैं, लेकिन आपका डेटा इस डिवाइस पर सुरक्षित है।",
+    undoBtn: "वापस लाएँ",
+    saveBtn: "सहेजें",
+    cancelBtn: "रद्द करें",
+    deleteBtn: "हटाएँ",
+    budgetRolloverLbl: "बचा हुआ श्रेणी बजट अगले महीने जोड़ें",
+    streakCount: "🔥 {count} दिन की स्ट्रीक",
+    startStreak: "✨ स्ट्रीक शुरू करें",
+    overWord: "अधिक",
+    leftWord: "बाकी",
+    budgetStatusLine: "{budget} में से {spent} · {diff} {state}",
+    setMonthlyBudgetHint: "बजट टैब में मासिक बजट सेट करें",
+    quickTipHtml: "<b>सुझाव:</b> ऊपर त्वरित प्रविष्टि से 1-टैप में दैनिक खर्च जोड़ें।",
+    overBudgetInsightHtml: "मासिक बजट पार हो गया — सबसे अधिक खर्च <b>{cat}</b> ({amt}) पर है।",
+    lessSpendInsightHtml: "बढ़िया! पिछले महीने के पहले {day} दिनों से <b>{pct}% कम</b> खर्च हुआ है।",
+    moreSpendInsightHtml: "इस महीने अब तक पिछले महीने के उन्हीं दिनों से <b>{pct}% अधिक</b> खर्च हुआ है।",
+    topCatInsightHtml: "शीर्ष श्रेणी: <b>{cat}</b> (इस महीने के खर्च का {pct}%)।",
+    waRemindRec: "नमस्ते {person}, याद दिलाना था कि {amt} बकाया है{note}। कृपया समय मिलने पर UPI कर दें।",
+    waRemindPay: "नमस्ते {person}, नोट: मुझे आपको {amt}{note} देने हैं।",
+    markSettledIconBtn: "✔ निपटान करें",
+    reopenBtn: "↻ फिर खोलें",
+    remindBtn: "📲 याद दिलाएँ",
+    editBtn: "संपादित करें",
+    reopenedEntry: "{person} को फिर खोला गया",
+    setPinBtn: "पिन सेट करें",
+    pinOnBtn: "पिन चालू 🔒 (हटाएँ)",
+    onLockBtn: "चालू 🔒",
+    offBtn: "बंद",
+    pinRequiredBtn: "पहले पिन सेट करें",
+    lockNowBtn: "🔒 अभी लॉक करें",
+    autoLockNeedPin: "पहले ऊपर 4-अंकीय पिन सेट करें। टैब से 5 सेकंड बाहर रहने पर ऐप अपने-आप लॉक हो जाएगा।",
+    autoLockOffHelp: "बंद — टैब से 5 सेकंड बाहर जाने पर ऑटो-लॉक चालू करें, या तुरंत लॉक करने के लिए 'अभी लॉक करें' दबाएँ।",
+    autoLockOnHelp: "सक्रिय ✔ — यदि आप 5+ सेकंड के लिए यह टैब छोड़ते हैं तो ऐप अपने-आप लॉक हो जाएगा।",
+    onBioBtn: "चालू 🧬",
+    onRemBtn: "चालू (9 PM) 🔔",
+    pdfScopeAllOpt: "संपूर्ण अवधि",
+    pdfScopeMonthOpt: "चुना गया महीना ({month})",
+    pdfScopeAllHelp: "आपके पूरे इतिहास के सभी {count} लेन-देन PDF में निर्यात होंगे। डाउनलोड के लिए ⬇ PDF दबाएँ।",
+    pdfScopeMonthHelp: "केवल {month} के {count} लेन-देन PDF में निर्यात होंगे। डाउनलोड के लिए ⬇ PDF दबाएँ।",
+    accGoogle: "Google क्लाउड खाता",
+    accFirebase: "क्लाउड ईमेल खाता",
+    accLocal: "स्थानीय डिवाइस खाता",
+    accGuest: "गेस्ट मोड (केवल डिवाइस)",
+    syncSyncedShort: "☁️ सिंक किया गया",
+    syncSyncedFull: "☁️ डिवाइस पर सिंक किया गया",
+    syncSyncingShort: "🔄 सिंक हो रहा है",
+    syncSyncingFull: "🔄 क्लाउड से सिंक हो रहा है...",
+    syncOfflineShort: "📴 ऑफ़लाइन",
+    syncOfflineFull: "📴 ऑफ़लाइन — ऑनलाइन होने पर सिंक होगा",
+    syncSetupShort: "⚠️ DB सेटअप",
+    syncSetupFull: "⚠️ Firebase Console में Firestore सक्षम करें",
+    syncLocalShort: "💾 स्थानीय",
+    syncLocalFull: "💾 डिवाइस पर सहेजा गया",
+    splitPreviewTxt: "आपका हिस्सा: {mine} · लेना है: {lend}",
+    enterTotalAmt: "ऊपर कुल बिल राशि लिखें",
+    errValidAmt: "कृपया सही राशि दर्ज करें।",
+    errSameWallet: "दोनों वॉलेट अलग-अलग होने चाहिए।",
+    errPickCat: "कृपया एक श्रेणी चुनें।",
+    savedOk: "सहेजा गया ✔",
+    savedSplitMsg: "{mine} सहेजा गया + {lend} लेना है ({name})",
+    transferredMsg: "{amt} ट्रांसफर किए ({from} → {to})",
+    catBudgetExceeded: "⚠️ {cat} का बजट पार हो गया",
+    monthlyBudgetExceeded: "⚠️ मासिक बजट पार हो गया",
+    savedStreak: "सहेजा गया ✔ · 🔥 {count} दिन स्ट्रीक!",
+    deletedMsg: "हटाया गया",
+    savedSplitEntry: "{person} के साथ प्रविष्टि सहेजी गई",
+    deletedSplitEntry: "प्रविष्टि हटाई गई",
+    settledNotePrefix: "निपटान: {person}",
+    settledWithWallet: "{person} के साथ निपटान पूरा और {wallet} अपडेट हुआ ✔",
+    settledWith: "{person} के साथ निपटान पूरा ✔",
+    receivingWord: "प्राप्त करना",
+    payingWord: "भुगतान करना",
+    alsoAddInc: "मेरे वॉलेट में आय के रूप में भी जोड़ें",
+    alsoAddExp: "मेरे वॉलेट में खर्च के रूप में भी जोड़ें",
+    notifTitle: "खर्च ट्रैकर रिमाइंडर 💰",
+    notifBody: "क्या आपने आज का खर्च दर्ज किया? 1-टैप में जोड़ें या नो-स्पेंड डे चिह्नित करें!",
+    authNoConfigErr: "Google साइन-इन के लिए auth-config.js में Firebase Config जोड़ें (या गेस्ट मोड उपयोग करें)।",
+    authHintFb: "Firebase के ज़रिए आधिकारिक Google साइन-इन — आपका पासवर्ड इस साइट पर दर्ज नहीं होता।",
+    authHintGuest: "गेस्ट मोड सक्रिय है। Google साइन-इन के लिए auth-config.js में Firebase Config जोड़ें।",
+    signedOutToast: "साइन आउट हो गया (गेस्ट मोड सक्रिय)",
+    pinTitleUnlock: "4-अंकीय पिन दर्ज करें",
+    pinSubUnlock: "अपना खर्च ट्रैकर अनलॉक करें",
+    pinTitleCreate: "4-अंकीय पिन बनाएँ",
+    pinSubCreate: "ऐप लॉक के लिए 4-अंकीय पिन चुनें",
+    pinTitleConfirm: "पिन की पुष्टि करें",
+    pinSubConfirm: "अपना 4-अंकीय पिन फिर से दर्ज करें",
+    pinTitleDisable: "पिन लॉक हटाएँ",
+    pinSubDisable: "अपना वर्तमान 4-अंकीय पिन दर्ज करें",
+    pinMismatch: "पिन मेल नहीं खाए। फिर से कोशिश करें।",
+    pinIncorrect: "गलत पिन। फिर से कोशिश करें।",
+    pinEnabledToast: "🔒 4-अंकीय पिन लॉक चालू हो गया!",
+    pinRemovedToast: "पिन लॉक हटा दिया गया",
+    autoLockOnToast: "🔒 टैब लौटने पर ऑटो-लॉक चालू",
+    autoLockOffToast: "ऑटो-लॉक बंद किया गया",
+    bioSetPinFirst: "पहले बैकअप के लिए 4-अंकीय पिन सेट करें 🔒",
+    bioDisabledToast: "बायोमेट्रिक अनलॉक बंद किया गया",
+    bioHardwareUnavail: "इस ब्राउज़र में फिंगरप्रिंट / फेस आईडी उपलब्ध नहीं है",
+    bioEnabledToast: "🧬 बायोमेट्रिक अनलॉक चालू हो गया!",
+    bioErrFallback: "बायोमेट्रिक उपलब्ध नहीं — अपना 4-अंकीय पिन दर्ज करें।",
+    langUpdatedToast: "भाषा अपडेट की गई ✔",
+    addedLedgerToast: "उधार खाते में {amt} जोड़े गए 🤝",
+    groupSplitNote: "{name} ग्रुप स्प्लिट",
+    dupWarnMsg: "⚠️ संभावित दोहराव: {amt} आज पहले ही दर्ज हो चुका है।",
+    overspendWarnMsg: "📈 अधिक खर्च चेतावनी: {amt} आपके 30 दिन के औसत ({avg}) से 3x+ है।",
+    pdfPendingSummary: "बकाया हिसाब — लेना है: {rec} | देना है: {pay}",
+    pdfGoalsSummary: "बचत लक्ष्य ({count}): {amt} बचत",
+    deletedSwiped: "हटाया गया (स्वाइप)",
+    repeatedToday: "आज {item} दोहराया गया ✔",
+    receiptUnavailableOffline: "इस डिवाइस पर रसीद ऑफ़लाइन उपलब्ध नहीं है",
+    alreadyLoggedNow: "अभी तुरंत पहले ही दर्ज हो चुका है!",
+    loggedPresetToast: "दर्ज किया: {icon} {note} · {amt}",
+    invalidAmt: "अमान्य राशि",
+    addMoneyToGoalPrompt: '"{name}" में राशि जोड़ें:',
+    goalAchievedToast: "🏆 लक्ष्य पूरा हुआ: {name}!",
+    savedToGoalToast: "{name} में +{amt} जोड़े गए",
+    goalSavedToast: "लक्ष्य सहेजा गया: {name}",
+    goalDeletedToast: "लक्ष्य हटाया गया",
+    paidRepToast: "भुगतान किया: {item} ✔",
+    pausedRepToast: "रोका गया: {item}",
+    resumedRepToast: "फिर से चालू: {item}",
+    privacyTitleOn: "गोपनीयता मोड: चालू (दिखाने के लिए टैप करें)",
+    privacyTitleOff: "गोपनीयता मोड: राशियाँ छुपाएँ",
+    noSpendRemoved: "नो-स्पेंड डे हटाया गया",
+    noSpendLogged: "🎉 नो-स्पेंड डे दर्ज! स्ट्रीक जारी है 🔥",
+    rolloverOnToast: "बजट रोलओवर चालू ✔ (बची हुई सीमा आगे जुड़ेगी)",
+    rolloverOffToast: "बजट रोलओवर बंद",
+    magicEmptyToast: "राशि + विवरण लिखें, जैसे 'चाय 20 नकद'",
+    magicNoAmtToast: "उस टेक्स्ट में राशि नहीं मिल सकी",
+    magicPasteFirstToast: "पहले बिल या SMS टेक्स्ट पेस्ट करें",
+    imgAttachErr: "इमेज संलग्न नहीं हो सकी",
+    fxInvalidToast: "सही विदेशी राशि और दर दर्ज करें",
+    fxConvertedToast: "बदला गया: {fxAmt} {code} = {amt} ✔",
+    voiceUnavailableToast: "वॉइस इनपुट उपलब्ध नहीं है",
+    catDeletedToast: "श्रेणी हटाई गई",
+    themeAutoMsg: "थीम: ऑटो (डिवाइस के अनुसार)",
+    themeLightMsg: "थीम: लाइट",
+    themeDarkMsg: "थीम: डार्क",
+    themeAmoledMsg: "थीम: प्योर ब्लैक AMOLED 🖤",
+    pdfLibErr: "PDF लाइब्रेरी लोड नहीं हो सकी। इंटरनेट कनेक्शन जाँचें।",
+    backupExportedReceipts: "बैकअप निर्यात हुआ ({count} रसीद फ़ोटो सहित) ⬆",
+    backupExported: "बैकअप निर्यात हुआ ⬆",
+    confirmRestoreBackup: "क्या इस बैकअप से सारा मौजूदा डेटा बदल दें?",
+    backupRestoredToast: "बैकअप बहाल हो गया ✔",
+    invalidBackupErr: "यह मान्य बैकअप फ़ाइल नहीं है।",
+    noTxToDelete: "हटाने के लिए कोई लेन-देन नहीं है",
+    confirmDeleteAllTx: "क्या सभी लेन-देन हटाएँ? श्रेणियाँ सुरक्षित रहेंगी।",
+    allTxDeletedToast: "सभी लेन-देन हटा दिए गए",
+    syncedFirestoreToast: "☁️ Firestore DB से सिंक हो गया!",
+    syncFailToast: "⚠️ क्लाउड सिंक विफल — Firestore नियम जाँचें",
+    quickMissingToast: "लेबल, सही राशि और श्रेणी दर्ज करें",
+    quickAddedToast: "शॉर्टकट जोड़ा गया: {label}",
+    privacyOnToast: "🙈 गोपनीयता मोड चालू",
+    privacyOffToast: "👁️ राशियाँ दिखाई दे रही हैं",
+    notifUnsupported: "इस ब्राउज़र में सूचनाएँ समर्थित नहीं हैं",
+    notifDenied: "सूचना की अनुमति अस्वीकार की गई",
+    remEnabledToast: "🔔 रोज़ रात 9 बजे का रिमाइंडर चालू!",
+    remOffToast: "रिमाइंडर बंद किया गया",
+    csvExportedToast: "CSV निर्यात किया गया 📊",
+    csvReadErr: "CSV फ़ाइल पढ़ी नहीं जा सकी",
+    csvNoValidRows: "कोई मान्य पंक्ति नहीं मिली। सुनिश्चित करें कि Date और Amount कॉलम हैं।",
+    csvFoundRows: "{count} पंक्तियाँ मिलीं · खर्च {exp} · आय {inc}",
+    csvMoreRows: "+ {count} और पंक्तियाँ...",
+    csvImportedToast: "{count} लेन-देन आयात हुए 📥",
+    summaryCopiedToast: "सारांश क्लिपबोर्ड पर कॉपी हो गया! 📋",
+    deletedOneToast: "1 लेन-देन हटाया गया",
+    deletedManyToast: "{count} लेन-देन हटाए गए",
+    confirmReassignWallet: "{count} लेन-देन UPI पर स्थानांतरित करें और {label} हटाएँ?",
+    removedWalletToast: "{label} हटाया गया",
+    enterWalletName: "वॉलेट या कार्ड का नाम दर्ज करें",
+    maxWalletsToast: "अधिकतम 30 वॉलेट की अनुमति है",
+    addedWalletToast: "जोड़ा गया: {icon} {label} ✔",
+    walletsUpdatedToast: "वॉलेट और बैलेंस अपडेट हुए ✔",
+    accentUpdatedToast: "रंग एक्सेंट: {label} ✔",
+    invalidGroupInvite: "अमान्य ग्रुप आमंत्रण लिंक या कोड",
+    joinedGroupToast: 'ग्रुप "{name}" से जुड़ गए ✈️',
+    allSettledMsg: "सबका हिसाब बराबर है! 🎉",
+    addToLedgerBtn: "+ उधार",
+    noGroupExpYet: "इस ग्रुप में अभी कोई खर्च नहीं है।",
+    paidByDate: "{by} ने दिया · {date}",
+    pasteInviteToast: "आमंत्रण लिंक या कोड पेस्ट करें",
+    groupReqToast: "ग्रुप का नाम और कम से कम 2 सदस्य दर्ज करें",
+    createdGroupToast: 'ग्रुप बनाया: "{name}" ✈️',
+    groupExpReqToast: "खर्च का विवरण और सही राशि दर्ज करें",
+    addedSplitToast: "{amt} स्प्लिट जोड़ा गया ✔",
+    inviteCopiedToast: "आमंत्रण लिंक कॉपी हुआ! 🔗 दोस्तों से साझा करें",
+    copyInvitePrompt: "आमंत्रण लिंक कॉपी करें:",
+    groupSyncedToast: "☁️ ग्रुप Firestore पर सिंक हो गया!",
+    groupSyncFailToast: "ग्रुप क्लाउड पर सिंक नहीं हो सका",
+    confirmDeleteGroup: 'ग्रुप "{name}" हटाएँ?',
+    deletedGroupToast: '"{name}" हटाया गया',
   },
   gu: {
     tabs: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
     nav: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
-    planTabs: { budgets: "🎯 બજેટ", goals: "💎 ગોલ્સ", udhar: "🤝 ઉધાર", subs: "🔁 બિલ" },
+    planTabs: { budgets: "🎯 બજેટ", goals: "💎 ગોલ્સ", udhar: "🤝 ઉધાર / સ્પ્લિટ", subs: "🔁 બિલ" },
     exp: "ખર્ચ",
     inc: "આવક",
     xfer: "⇄ ટ્રાન્સફર",
@@ -2585,6 +3207,34 @@ const I18N = {
     safeDay: "સેફ / દિવસ",
     avgDay: "સરેરાશ / દિવસ",
     filtersBtn: "🔍 ફિલ્ટર્સ",
+    advFiltersPlain: "વધુ ફિલ્ટર્સ",
+    resetFilters: "ફિલ્ટર્સ રીસેટ કરો",
+    homeFilterHelp: "પસંદ કરેલા મહિનાના વ્યવહારો પર ફિલ્ટર્સ લાગુ થાય છે.",
+    txFilterHelp: "બધા મહિનામાં શોધવા તારીખ પસંદ કરો. તારીખ વગર માત્ર પસંદ કરેલ મહિનો દેખાશે.",
+    optAll: "બધું",
+    optAllTypes: "બધા પ્રકાર",
+    optAllCats: "બધી કેટેગરી",
+    optExpenses: "ખર્ચ",
+    optIncome: "આવક",
+    optTransfers: "ટ્રાન્સફર",
+    optNewest: "નવું પહેલા",
+    optOldest: "જૂનું પહેલા",
+    optAmtDesc: "રકમ: વધુ થી ઓછી",
+    optAmtAsc: "રકમ: ઓછી થી વધુ",
+    optSpendDesc: "ખર્ચ: વધુ થી ઓછો",
+    optSpendAsc: "ખર્ચ: ઓછો થી વધુ",
+    optNameAsc: "નામ: A થી Z",
+    optNameDesc: "નામ: Z થી A",
+    optBudAll: "બધા બજેટ સ્ટેટસ",
+    optBudOver: "બજેટથી વધુ",
+    optBudWithin: "બજેટની અંદર",
+    optBudLimited: "મર્યાદા સેટ છે",
+    optBudUnlimited: "કોઈ મર્યાદા નથી",
+    minAmtPh: "લઘુત્તમ રકમ",
+    maxAmtPh: "મહત્તમ રકમ",
+    fromDateLbl: "તારીખથી",
+    toDateLbl: "તારીખ સુધી",
+    searchCatsPh: "કેટેગરી શોધો...",
     emptyFilter: "આ ફિલ્ટરમાં કોઈ વ્યવહાર મળ્યો નથી.",
     topSpending: "વધુ ખર્ચ",
     recent: "તાજેતરના વ્યવહારો",
@@ -2624,15 +3274,17 @@ const I18N = {
     tripTags: "ટ્રિપ અને ઇવેન્ટ #ટેગ્સ",
     last6Mo: "છેલ્લા 6 મહિના",
     yearSummary: "વાર્ષિક હિસાબ",
-    setCur: "ચલણ ચિહ્ન (Currency)",
-    setLang: "ભાષા (Language)",
-    setAccent: "થીમ કલર (Accent)",
-    setWalletBal: "વોલેટ શરૂઆતનું બેલેન્સ",
-    setBalancesBtn: "બેલેન્સ સેટ",
+    setCur: "ચલણ ચિહ્ન",
+    setLang: "ભાષા",
+    setAccent: "થીમ કલર",
+    setWalletBal: "વોલેટ અને ક્રેડિટ કાર્ડ",
+    setBalancesBtn: "વોલેટ મેનેજ કરો",
     setPin: "4-અંકનો PIN લોક",
     setAutoLock: "ટેબ બદલતા ઓટો-લોક",
+    setBio: "બાયોમેટ્રિક / ફિંગરપ્રિન્ટ લોક",
     setRem: "રાત્રે 9 વાગ્યે રિમાઇન્ડર",
     setPdfScope: "PDF એક્સપોર્ટ રેન્જ",
+    btnPdfQuick: "⬇ PDF",
     btnShare: "📤 સમરી શેર",
     btnExpCsv: "📊 CSV એક્સપોર્ટ",
     btnImpCsv: "📥 CSV ઇમ્પોર્ટ",
@@ -2642,17 +3294,291 @@ const I18N = {
     btnDelAll: "🗑 બધા વ્યવહાર કાઢો",
     deviceNote: "તમારો ડેટા આ ઉપકરણ પર સુરક્ષિત છે. સમયાંતરે બેકઅપ લો.",
     receiptLbl: "📎 બિલનો ફોટો",
+    amtLbl: "રકમ",
+    clearBtn: "સાફ કરો",
+    fxAmtPh: "વિદેશી રકમ",
+    fxRatePh: "દર",
+    convertBtn: "બદલો",
+    catLbl: "કેટેગરી",
+    addNewCatLink: "+ નવી કેટેગરી ઉમેરો",
+    walletLbl: "વોલેટ",
+    fromWalletLbl: "કયા વોલેટમાંથી",
+    toWalletLbl: "કયા વોલેટમાં",
+    noteLbl: "નોંધ",
+    notePh: "નોંધ ઉમેરો",
+    dateLbl: "તારીખ",
+    repeatLbl: "રિપીટ",
+    repOnce: "એક વાર",
+    repDaily: "દરરોજ",
+    repWeekly: "દર અઠવાડિયે",
+    repMonthly: "દર મહિને",
+    repYearly: "દર વર્ષે",
+    splitBillLbl: "🍕 મિત્રો સાથે બિલ વહેંચો",
+    catModalTitle: "કેટેગરી",
+    nameLbl: "નામ",
+    catNamePh: "કેટેગરીનું નામ",
+    iconLbl: "આઇકોન (ઇમોજી)",
+    iconShortLbl: "આઇકોન",
+    typeLbl: "પ્રકાર",
+    noLimitPh: "કોઈ મર્યાદા નથી",
+    goalModalTitle: "બચત ગોલ",
+    goalNameLbl: "ગોલનું નામ",
+    goalNamePh: "ગોલનું નામ",
+    targetAmtLbl: "ટાર્ગેટ રકમ",
+    alreadySavedLbl: "પહેલેથી બચત",
+    duTitle: "ઉધાર / સ્પ્લિટ",
+    personLbl: "વ્યક્તિનું નામ",
+    personPh: "વ્યક્તિનું નામ",
+    walletsModalTitle: "💼 વોલેટ અને ક્રેડિટ કાર્ડ",
+    walletsModalSub: "શરૂઆતનું બેલેન્સ, કસ્ટમ એકાઉન્ટ અને ક્રેડિટ લિમિટ મેનેજ કરો.",
+    addCustomWalletSum: "+ નવું વોલેટ / ક્રેડિટ કાર્ડ ઉમેરો",
+    openingBalLbl: "શરૂઆતનું બેલેન્સ",
+    creditLimitLbl: "ક્રેડિટ લિમિટ",
+    dueDayLbl: "ડ્યુ દિવસ (1-31)",
+    addAccountBtn: "+ એકાઉન્ટ ઉમેરો",
+    saveBalancesBtn: "બેલેન્સ સેવ કરો",
+    closeBtn: "બંધ કરો",
+    newGroupTitle: "✈️ નવું શેર્ડ સ્પ્લિટ ગ્રુપ",
+    groupNameLbl: "ગ્રુપ / ટ્રિપનું નામ",
+    membersLbl: "સભ્યો (અલ્પવિરામથી અલગ)",
+    createGroupBtn: "ગ્રુપ બનાવો",
+    copyInviteBtn: "🔗 લિંક કોપી કરો",
+    shareSplitBtn: "📲 હિસાબ શેર કરો",
+    cloudSyncBtn: "☁️ ક્લાઉડ સિંક",
+    geDescPh: "ખર્ચ (હોટલ, ડિનર...)",
+    addSplitBtn: "+ સ્પ્લિટ ઉમેરો",
+    simplifiedSettleTitle: "સરળ સેટલમેન્ટ",
+    groupExpensesTitle: "ગ્રુપના ખર્ચા",
+    deleteGroupBtn: "ગ્રુપ કાઢો",
+    doneBtn: "પૂર્ણ",
+    settleTitle: "🤝 હિસાબ પૂરો કરો",
+    markSettledBtn: "સેટલ કરો",
+    impCsvTitle: "📥 CSV ઇમ્પોર્ટ",
+    importRowsBtn: "રો ઇમ્પોર્ટ કરો",
+    receiptTitle: "📎 રસીદ",
+    authTitle: "ક્લાઉડ સિંક અને એકાઉન્ટ",
+    authSub: "ફોન અને લેપટોપ પર ડેટા સિંક રાખવા Google થી સાઇન ઇન કરો.",
+    googleBtnText: "Google થી ચાલુ રાખો",
+    stayGuestBtn: "ગેસ્ટ તરીકે ઓફલાઇન રહો",
+    signInBtn: "સાઇન ઇન / સિંક",
+    signOutBtn: "સાઇન આઉટ",
+    syncNowBtn: "↻ હમણાં સિંક કરો",
+    fsSetupSummary: "☁️ ક્રોસ-ડિવાઇસ Firestore ડેટાબેઝ ચાલુ કરો",
+    fsSetupDesc: "ફોન અને લેપટોપ પર લાઇવ સિંક માટે Firebase Console માં Firestore Database બનાવો અને firestore.rules પબ્લિશ કરો.",
+    gSetupSummary: "🔗 લાઇવ Google સાઇન-ઇન ચાલુ કરો",
+    gSetupDesc: "Google સાઇન-ઇન માટે auth-config.js માં Firebase Web Config ઉમેરો. ત્યાં સુધી ગેસ્ટ મોડ 100% ઓફલાઇન ચાલે છે.",
+    groupSplitHeading: "✈️ ટ્રિપ / ફ્લેટ સ્પ્લિટ ગ્રુપ",
+    joinGroupBtn: "🔗 જોડાઓ",
+    newGroupBtn: "+ નવું ગ્રુપ",
+    groupJoinPh: "ગ્રુપ લિંક અથવા કોડ પેસ્ટ કરો...",
+    joinRoomBtn: "ગ્રુપમાં જોડાઓ",
+    emptyGroups: "ટ્રિપ કે રૂમમેટ્સ માટે ગ્રુપ બનાવો — હિસાબ આપોઆપ ગણાશે!",
+    offlineBanner: "📡 તમે ઓફલાઇન છો, પણ તમારો ડેટા આ ઉપકરણ પર સુરક્ષિત છે.",
+    undoBtn: "પાછું લાવો",
     saveBtn: "સેવ કરો",
     cancelBtn: "રદ કરો",
     deleteBtn: "કાઢો",
     budgetRolloverLbl: "બચેલું કેટેગરી બજેટ આગળ લઈ જાઓ",
-    groupSplitHeading: "✈️ ટ્રિપ / ફ્લેટ સ્પ્લિટ ગ્રુપ",
-    setBio: "ફિંગરપ્રિન્ટ / બાયોમેટ્રિક લોક",
+    streakCount: "🔥 {count} દિવસ સ્ટ્રીક",
+    startStreak: "✨ સ્ટ્રીક શરૂ કરો",
+    overWord: "વધુ",
+    leftWord: "બાકી",
+    budgetStatusLine: "{budget} માંથી {spent} · {diff} {state}",
+    setMonthlyBudgetHint: "બજેટ ટેબમાં માસિક બજેટ સેટ કરો",
+    quickTipHtml: "<b>ટિપ:</b> ઉપર ઝડપી ઉમેરોમાંથી 1-ટેપમાં દૈનિક ખર્ચ ઉમેરો.",
+    overBudgetInsightHtml: "માસિક બજેટ વધી ગયું — સૌથી વધુ ખર્ચ <b>{cat}</b> ({amt}) પર છે.",
+    lessSpendInsightHtml: "સરસ! ગયા મહિનાના પહેલા {day} દિવસો કરતાં <b>{pct}% ઓછો</b> ખર્ચ થયો છે.",
+    moreSpendInsightHtml: "આ મહિને અત્યાર સુધી ગયા મહિનાના સમાન દિવસો કરતાં <b>{pct}% વધુ</b> ખર્ચ થયો છે.",
+    topCatInsightHtml: "ટોપ કેટેગરી: <b>{cat}</b> (આ મહિનાના ખર્ચના {pct}%).",
+    waRemindRec: "નમસ્તે {person}, યાદ અપાવવાનું કે {amt} બાકી છે{note}. સમય મળે ત્યારે UPI કરશો.",
+    waRemindPay: "નમસ્તે {person}, નોંધ: મારે તમને {amt}{note} આપવાના છે.",
+    markSettledIconBtn: "✔ સેટલ કરો",
+    reopenBtn: "↻ ફરી ખોલો",
+    remindBtn: "📲 યાદ અપાવો",
+    editBtn: "ફેરફાર",
+    reopenedEntry: "{person} ફરી ખોલ્યું",
+    setPinBtn: "PIN સેટ કરો",
+    pinOnBtn: "PIN ચાલુ 🔒 (હટાવો)",
+    onLockBtn: "ચાલુ 🔒",
+    offBtn: "બંધ",
+    pinRequiredBtn: "પહેલાં PIN સેટ કરો",
+    lockNowBtn: "🔒 હમણાં લોક કરો",
+    autoLockNeedPin: "પહેલાં ઉપર 4-અંકનો PIN સેટ કરો. ટેબમાંથી 5 સેકન્ડ બહાર રહ્યા પછી એપ આપોઆપ લોક થશે.",
+    autoLockOffHelp: "બંધ — ટેબમાંથી 5 સેકન્ડ બહાર જાઓ ત્યારે ઓટો-લોક કરવા ચાલુ કરો, અથવા 'હમણાં લોક કરો' દબાવો.",
+    autoLockOnHelp: "સક્રિય ✔ — જો તમે 5+ સેકન્ડ માટે આ ટેબ છોડશો તો એપ આપોઆપ લોક થઈ જશે.",
+    onBioBtn: "ચાલુ 🧬",
+    onRemBtn: "चालू (9 PM) 🔔".replace("चालू", "ચાલુ"),
+    pdfScopeAllOpt: "સંપૂર્ણ સમય",
+    pdfScopeMonthOpt: "પસંદ કરેલ મહિનો ({month})",
+    pdfScopeAllHelp: "તમારા સંપૂર્ણ ઇતિહાસના બધા {count} વ્યવહારો PDF માં એક્સપોર્ટ થશે. ડાઉનલોડ માટે ⬇ PDF દબાવો.",
+    pdfScopeMonthHelp: "ફક્ત {month} ના {count} વ્યવહારો PDF માં એક્સપોર્ટ થશે. ડાઉનલોડ માટે ⬇ PDF દબાવો.",
+    accGoogle: "Google ક્લાઉડ એકાઉન્ટ",
+    accFirebase: "ક્લાઉડ ઇમેઇલ એકાઉન્ટ",
+    accLocal: "લોકલ ઉપકરણ એકાઉન્ટ",
+    accGuest: "ગેસ્ટ મોડ (ફક્ત ઉપકરણ)",
+    syncSyncedShort: "☁️ સિંક થયેલ",
+    syncSyncedFull: "☁️ ઉપકરણો વચ્ચે સિંક થયેલ",
+    syncSyncingShort: "🔄 સિંક થઈ રહ્યું છે",
+    syncSyncingFull: "🔄 ક્લાઉડ સાથે સિંક થઈ રહ્યું છે...",
+    syncOfflineShort: "📴 ઓફલાઇન",
+    syncOfflineFull: "📴 ઓફલાઇન — ઓનલાઇન થતાં સિંક થશે",
+    syncSetupShort: "⚠️ DB સેટઅપ",
+    syncSetupFull: "⚠️ Firebase Console માં Firestore ચાલુ કરો",
+    syncLocalShort: "💾 લોકલ",
+    syncLocalFull: "💾 ઉપકરણ પર સેવ કરેલું",
+    splitPreviewTxt: "તમારો ભાગ: {mine} · લેવાના: {lend}",
+    enterTotalAmt: "ઉપર કુલ બિલ રકમ દાખલ કરો",
+    errValidAmt: "કૃપા કરીને માન્ય રકમ દાખલ કરો.",
+    errSameWallet: "બંને વોલેટ અલગ હોવા જોઈએ.",
+    errPickCat: "કૃપા કરીને કેટેગરી પસંદ કરો.",
+    savedOk: "સેવ થયું ✔",
+    savedSplitMsg: "{mine} સેવ થયું + {lend} લેવાના ({name})",
+    transferredMsg: "{amt} ટ્રાન્સફર થયા ({from} → {to})",
+    catBudgetExceeded: "⚠️ {cat} બજેટ વધી ગયું",
+    monthlyBudgetExceeded: "⚠️ માસિક બજેટ વધી ગયું",
+    savedStreak: "સેવ થયું ✔ · 🔥 {count} દિવસ સ્ટ્રીક!",
+    deletedMsg: "કાઢી નાખ્યું",
+    savedSplitEntry: "{person} સાથેની નોંધ સેવ થઈ",
+    deletedSplitEntry: "નોંધ કાઢી નાખી",
+    settledNotePrefix: "હિસાબ પૂરો: {person}",
+    settledWithWallet: "{person} સાથે હિસાબ પૂરો અને {wallet} અપડેટ થયું ✔",
+    settledWith: "{person} સાથે હિસાબ પૂરો ✔",
+    receivingWord: "લેવાના",
+    payingWord: "આપવાના",
+    alsoAddInc: "મારા વોલેટમાં આવક તરીકે પણ ઉમેરો",
+    alsoAddExp: "મારા વોલેટમાં ખર્ચ તરીકે પણ ઉમેરો",
+    notifTitle: "ખર્ચ ટ્રેકર રિમાઇન્ડર 💰",
+    notifBody: "શું તમે આજનો ખર્ચ નોંધ્યો? 1-ટેપમાં ઉમેરો અથવા નો-સ્પેન્ડ ડે માર્ક કરો!",
+    authNoConfigErr: "Google સાઇન-ઇન માટે auth-config.js માં Firebase Config ઉમેરો (અથવા ગેસ્ટ મોડ વાપરો).",
+    authHintFb: "Firebase દ્વારા સત્તાવાર Google સાઇન-ઇન — તમારો પાસવર્ડ આ સાઇટ પર દાખલ થતો નથી.",
+    authHintGuest: "ગેસ્ટ મોડ સક્રિય છે. Google સાઇન-ઇન માટે auth-config.js માં Firebase Config ઉમેરો.",
+    signedOutToast: "સાઇન આઉટ થયું (ગેસ્ટ મોડ સક્રિય)",
+    pinTitleUnlock: "4-અંકનો PIN દાખલ કરો",
+    pinSubUnlock: "તમારું ખર્ચ ટ્રેકર અનલોક કરો",
+    pinTitleCreate: "4-અંકનો PIN બનાવો",
+    pinSubCreate: "એપ લોક માટે 4-અંકનો PIN પસંદ કરો",
+    pinTitleConfirm: "PIN કન્ફર્મ કરો",
+    pinSubConfirm: "તમારો 4-અંકનો PIN ફરીથી દાખલ કરો",
+    pinTitleDisable: "PIN લોક હટાવો",
+    pinSubDisable: "તમારો હાલનો 4-અંકનો PIN દાખલ કરો",
+    pinMismatch: "PIN મેળ ખાતા નથી. ફરી પ્રયાસ કરો.",
+    pinIncorrect: "ખોટો PIN. ફરી પ્રયાસ કરો.",
+    pinEnabledToast: "🔒 4-અંકનો PIN લોક ચાલુ થયો!",
+    pinRemovedToast: "PIN લોક હટાવી દેવાયો",
+    autoLockOnToast: "🔒 ટેબ બદલતા ઓટો-લોક ચાલુ",
+    autoLockOffToast: "ઓટો-લોક બંધ કર્યું",
+    bioSetPinFirst: "પહેલાં બેકઅપ માટે 4-અંકનો PIN સેટ કરો 🔒",
+    bioDisabledToast: "બાયોમેટ્રિક અનલોક બંધ કર્યું",
+    bioHardwareUnavail: "આ બ્રાઉઝરમાં ફિંગરપ્રિન્ટ / ફેસ આઈડી ઉપલબ્ધ નથી",
+    bioEnabledToast: "🧬 બાયોમેટ્રિક અનલોક ચાલુ થયું!",
+    bioErrFallback: "બાયોમેટ્રિક ઉપલબ્ધ નથી — તમારો 4-અંકનો PIN દાખલ કરો.",
+    langUpdatedToast: "ભાષા અપડેટ થઈ ✔",
+    addedLedgerToast: "ઉધાર ખાતામાં {amt} ઉમેરાયા 🤝",
+    groupSplitNote: "{name} ગ્રુપ સ્પ્લિટ",
+    dupWarnMsg: "⚠️ સંભવિત ડુપ્લિકેટ: {amt} આજે પહેલેથી નોંધાયેલ છે.",
+    overspendWarnMsg: "📈 વધુ ખર્ચ ચેતવણી: {amt} તમારી 30 દિવસની સરેરાશ ({avg}) કરતાં 3x+ છે.",
+    pdfPendingSummary: "બાકી હિસાબ — લેવાના: {rec} | આપવાના: {pay}",
+    pdfGoalsSummary: "બચત ગોલ્સ ({count}): {amt} બચત",
+    deletedSwiped: "કાઢી નાખ્યું (સ્વાઇપ)",
+    repeatedToday: "આજે {item} ફરી ઉમેરાયું ✔",
+    receiptUnavailableOffline: "આ ઉપકરણ પર રસીદ ફોટો ઓફલાઇન ઉપલબ્ધ નથી",
+    alreadyLoggedNow: "હમણાં જ પહેલેથી નોંધાયેલ છે!",
+    loggedPresetToast: "નોંધ્યું: {icon} {note} · {amt}",
+    invalidAmt: "અમાન્ય રકમ",
+    addMoneyToGoalPrompt: '"{name}" માં રકમ ઉમેરો:',
+    goalAchievedToast: "🏆 ગોલ પૂરો થયો: {name}!",
+    savedToGoalToast: "{name} માં +{amt} ઉમેરાયા",
+    goalSavedToast: "ગોલ સેવ થયો: {name}",
+    goalDeletedToast: "ગોલ કાઢી નાખ્યો",
+    paidRepToast: "ચૂકવ્યું: {item} ✔",
+    pausedRepToast: "અટકાવ્યું: {item}",
+    resumedRepToast: "ફરી શરૂ કર્યું: {item}",
+    privacyTitleOn: "પ્રાઇવસી મોડ: ચાલુ (બતાવવા માટે ટેપ કરો)",
+    privacyTitleOff: "પ્રાઇવસી મોડ: રકમ છુપાવો",
+    noSpendRemoved: "નો-સ્પેન્ડ ડે હટાવ્યો",
+    noSpendLogged: "🎉 નો-સ્પેન્ડ ડે નોંધાયો! સ્ટ્રીક ચાલુ 🔥",
+    rolloverOnToast: "બજેટ રોલઓવર ચાલુ ✔ (વધેલી મર્યાદા આગળ જશે)",
+    rolloverOffToast: "બજેટ રોલઓવર બંધ",
+    magicEmptyToast: "રકમ + વિગત લખો, જેમ કે 'ચા 20 રોકડ'",
+    magicNoAmtToast: "તે લખાણમાં રકમ મળી શકી નહીં",
+    magicPasteFirstToast: "પહેલાં બિલ કે SMS ટેક્સ્ટ પેસ્ટ કરો",
+    imgAttachErr: "ફોટો જોડી શકાયો નહીં",
+    fxInvalidToast: "માન્ય વિદેશી રકમ અને દર દાખલ કરો",
+    fxConvertedToast: "રૂપાંતરિત: {fxAmt} {code} = {amt} ✔",
+    voiceUnavailableToast: "વોઇસ ઇનપુટ ઉપલબ્ધ નથી",
+    catDeletedToast: "કેટેગરી કાઢી નાખી",
+    themeAutoMsg: "થીમ: ઓટો (ઉપકરણ મુજબ)",
+    themeLightMsg: "થીમ: લાઇટ",
+    themeDarkMsg: "થીમ: ડાર્ક",
+    themeAmoledMsg: "થીમ: પ્યોર બ્લેક AMOLED 🖤",
+    pdfLibErr: "PDF લાઇબ્રેરી લોડ થઈ શકી નહીં. ઇન્ટરનેટ તપાસો.",
+    backupExportedReceipts: "બેકઅપ એક્સપોર્ટ થયો ({count} રસીદ ફોટા સાથે) ⬆",
+    backupExported: "બેકઅપ એક્સપોર્ટ થયો ⬆",
+    confirmRestoreBackup: "આ બેકઅપથી બધો હાલનો ડેટા બદલી દઈએ?",
+    backupRestoredToast: "બેકઅપ રિસ્ટોર થયો ✔",
+    invalidBackupErr: "આ માન્ય બેકઅપ ફાઇલ નથી.",
+    noTxToDelete: "કાઢવા માટે કોઈ વ્યવહાર નથી",
+    confirmDeleteAllTx: "બધા વ્યવહારો કાઢી નાખવા? કેટેગરીઓ રહેશે.",
+    allTxDeletedToast: "બધા વ્યવહારો કાઢી નાખ્યા",
+    syncedFirestoreToast: "☁️ Firestore DB સાથે સિંક થયું!",
+    syncFailToast: "⚠️ ક્લાઉડ સિંક નિષ્ફળ — Firestore નિયમો તપાસો",
+    quickMissingToast: "લેબલ, માન્ય રકમ અને કેટેગરી દાખલ કરો",
+    quickAddedToast: "શોર્ટકટ ઉમેર્યો: {label}",
+    privacyOnToast: "🙈 પ્રાઇવસી મોડ ચાલુ",
+    privacyOffToast: "👁️ રકમ દેખાય છે",
+    notifUnsupported: "આ બ્રાઉઝરમાં નોટિફિકેશન સપોર્ટેડ નથી",
+    notifDenied: "નોટિફિકેશન પરવાનગી નકારી",
+    remEnabledToast: "🔔 રોજ રાત્રે 9 વાગ્યાનું રિમાઇન્ડર ચાલુ!",
+    remOffToast: "રિમાઇન્ડર બંધ કર્યું",
+    csvExportedToast: "CSV એક્સપોર્ટ થયું 📊",
+    csvReadErr: "CSV ફાઇલ વાંચી શકાઈ નહીં",
+    csvNoValidRows: "કોઈ માન્ય હરોળ મળી નહીં. Date અને Amount કોલમ તપાસો.",
+    csvFoundRows: "{count} હરોળ મળી · ખર્ચ {exp} · આવક {inc}",
+    csvMoreRows: "+ {count} વધુ હરોળ...",
+    csvImportedToast: "{count} વ્યવહારો ઇમ્પોર્ટ થયા 📥",
+    summaryCopiedToast: "સારાંશ ક્લિપબોર્ડ પર કોપી થયો! 📋",
+    deletedOneToast: "1 વ્યવહાર કાઢ્યો",
+    deletedManyToast: "{count} વ્યવહારો કાઢ્યા",
+    confirmReassignWallet: "{count} વ્યવહારો UPI પર ખસેડીને {label} હટાવીએ?",
+    removedWalletToast: "{label} હટાવ્યું",
+    enterWalletName: "વોલેટ કે કાર્ડનું નામ દાખલ કરો",
+    maxWalletsToast: "મહત્તમ 30 વોલેટની મંજૂરી છે",
+    addedWalletToast: "ઉમેર્યું: {icon} {label} ✔",
+    walletsUpdatedToast: "વોલેટ અને બેલેન્સ અપડેટ થયા ✔",
+    accentUpdatedToast: "એક્સેન્ટ રંગ: {label} ✔",
+    invalidGroupInvite: "અમાન્ય ગ્રુપ આમંત્રણ લિંક અથવા કોડ",
+    joinedGroupToast: 'ગ્રુપ "{name}" માં જોડાયા ✈️',
+    allSettledMsg: "બધાનો હિસાબ પૂરો છે! 🎉",
+    addToLedgerBtn: "+ ઉધાર",
+    noGroupExpYet: "આ ગ્રુપમાં હજુ કોઈ ખર્ચ નથી.",
+    paidByDate: "{by} એ ચૂકવ્યું · {date}",
+    pasteInviteToast: "આમંત્રણ લિંક અથવા કોડ પેસ્ટ કરો",
+    groupReqToast: "ગ્રુપનું નામ અને ઓછામાં ઓછા 2 સભ્યો દાખલ કરો",
+    createdGroupToast: 'ગ્રુપ બનાવ્યું: "{name}" ✈️',
+    groupExpReqToast: "ખર્ચની વિગત અને માન્ય રકમ દાખલ કરો",
+    addedSplitToast: "{amt} સ્પ્લિટ ઉમેર્યો ✔",
+    inviteCopiedToast: "આમંત્રણ લિંક કોપી થઈ! 🔗 મિત્રો સાથે શેર કરો",
+    copyInvitePrompt: "આમંત્રણ લિંક કોપી કરો:",
+    groupSyncedToast: "☁️ ગ્રુપ Firestore માં સિંક થયું!",
+    groupSyncFailToast: "ગ્રુપ ક્લાઉડ પર સિંક થઈ શક્યું નહીં",
+    confirmDeleteGroup: 'ગ્રુપ "{name}" કાઢી નાખવું?',
+    deletedGroupToast: '"{name}" કાઢી નાખ્યું',
   },
 };
 
+function L(key, vars = {}) {
+  const lang = I18N[S.cfg?.lang] ? S.cfg.lang : "en";
+  const raw = I18N[lang][key] !== undefined ? I18N[lang][key] : I18N.en[key];
+  let out = raw === undefined ? key : String(raw);
+  Object.entries(vars).forEach(([k, v]) => {
+    out = out.replaceAll(`{${k}}`, String(v));
+  });
+  return out;
+}
+
 function applyLanguage() {
   const lang = I18N[S.cfg?.lang] ? S.cfg.lang : "en";
+  $d.documentElement.lang = lang;
   const dict = I18N[lang];
   const icons = { home: "🏠", tx: "🧾", bud: "🎯", rep: "📊", set: "⚙️" };
   $d.querySelectorAll("#nav button").forEach((b) => {
@@ -2685,34 +3611,67 @@ function applyLanguage() {
 
 function rSet() {
   $("#cur").value = S.cfg.cur;
-  if ($("#langSel")) $("#langSel").value = S.cfg.lang || "en";
-  if ($("#pdfScope")) $("#pdfScope").value = S.cfg.pdfScope || "all";
+  if ($("#langSel")) $("#langSel").value = I18N[S.cfg.lang] ? S.cfg.lang : "en";
+  const mLabel = ms().toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  const pdfSel = $("#pdfScope");
+  if (pdfSel) {
+    const optAll = pdfSel.querySelector('option[value="all"]');
+    const optMonth = pdfSel.querySelector('option[value="month"]');
+    if (optAll) optAll.textContent = L("pdfScopeAllOpt");
+    if (optMonth) optMonth.textContent = L("pdfScopeMonthOpt", { month: mLabel });
+    pdfSel.value = S.cfg.pdfScope === "month" ? "month" : "all";
+  }
+  const pdfHelp = $("#pdfScopeHelp");
+  if (pdfHelp) {
+    const scopeVal = S.cfg.pdfScope === "month" ? "month" : "all";
+    pdfHelp.textContent =
+      scopeVal === "month"
+        ? L("pdfScopeMonthHelp", { count: month().length, month: mLabel })
+        : L("pdfScopeAllHelp", { count: S.tx.length });
+  }
   const curAccent = ACCENTS.some((x) => x.id === S.cfg.accent) ? S.cfg.accent : "indigo";
   $d.querySelectorAll("#accentPicker .accent-dot").forEach((b) =>
     b.classList.toggle("on", b.dataset.accent === curAccent),
   );
+  const hasPin = Boolean(S.cfg.pinHash);
   const pinBtn = $("#pinSetupBtn");
   if (pinBtn) {
-    const hasPin = Boolean(S.cfg.pinHash);
-    pinBtn.textContent = hasPin ? "PIN On 🔒 (Remove)" : "Set PIN";
+    pinBtn.textContent = hasPin ? L("pinOnBtn") : L("setPinBtn");
     pinBtn.classList.toggle("on", hasPin);
   }
   const autoLockBtn = $("#autoLockToggle");
+  const autoOn = hasPin && Boolean(S.cfg.autoLock);
   if (autoLockBtn) {
-    const autoOn = Boolean(S.cfg.pinHash) && Boolean(S.cfg.autoLock);
-    autoLockBtn.textContent = autoOn ? "On 🔒" : "Off";
+    autoLockBtn.textContent = !hasPin
+      ? L("pinRequiredBtn")
+      : autoOn
+        ? L("onLockBtn")
+        : L("offBtn");
     autoLockBtn.classList.toggle("on", autoOn);
+  }
+  const autoHelp = $("#autoLockHelp");
+  if (autoHelp) {
+    autoHelp.textContent = !hasPin
+      ? L("autoLockNeedPin")
+      : autoOn
+        ? L("autoLockOnHelp")
+        : L("autoLockOffHelp");
+  }
+  const lockNowBtn = $("#lockNowBtn");
+  if (lockNowBtn) {
+    lockNowBtn.hidden = !hasPin;
+    lockNowBtn.textContent = L("lockNowBtn");
   }
   const remBtn = $("#remToggle");
   if (remBtn) {
     const on = Boolean(S.cfg.reminder9pm);
-    remBtn.textContent = on ? "On (9 PM) 🔔" : "Off";
+    remBtn.textContent = on ? L("onRemBtn") : L("offBtn");
     remBtn.classList.toggle("on", on);
   }
   const bioBtn = $("#bioToggle");
   if (bioBtn) {
-    const bioOn = Boolean(S.cfg.bioCredId) && Boolean(S.cfg.pinHash);
-    bioBtn.textContent = bioOn ? "On 🧬" : "Off";
+    const bioOn = Boolean(S.cfg.bioCredId) && hasPin;
+    bioBtn.textContent = bioOn ? L("onBioBtn") : L("offBtn");
     bioBtn.classList.toggle("on", bioOn);
   }
   if (currentUser) {
@@ -2729,12 +3688,12 @@ function rSet() {
     $("#setUserName").textContent = currentUser.name || "Guest";
     const modeLabel =
       currentUser.provider === "google"
-        ? "Google Cloud Account"
+        ? L("accGoogle")
         : currentUser.provider === "firebase"
-          ? "Cloud Email Account"
+          ? L("accFirebase")
           : currentUser.provider === "local"
-            ? "Local Device Account"
-            : "Guest Mode (Device Only)";
+            ? L("accLocal")
+            : L("accGuest");
     const isGuest = currentUser.provider === "guest";
     $("#openAuthBtn").hidden = !isGuest;
     $("#logoutBtn").hidden = isGuest;
@@ -2887,15 +3846,18 @@ onElement("#hFilterToggle", "click", () => {
 
 onElement("#hNoSpend", "click", () => {
   const todayStr = ymd(new Date());
+  if (!["en", "hi", "gu"].includes(S.cfg.lang)) {
+    S.cfg.lang = "en";
+  }
   if (!Array.isArray(S.cfg.noSpendDays)) S.cfg.noSpendDays = [];
   const exists = S.cfg.noSpendDays.includes(todayStr);
   if (exists) {
     S.cfg.noSpendDays = S.cfg.noSpendDays.filter((d) => d !== todayStr);
-    toast("No-Spend Day removed");
+    toast(L("noSpendRemoved"));
   } else {
     S.cfg.noSpendDays.push(todayStr);
     haptic(15);
-    toast("🎉 No-Spend Day logged! Streak alive 🔥");
+    toast(L("noSpendLogged"));
   }
   save();
   render();
@@ -2912,11 +3874,7 @@ onElement("#rolloverToggle", "click", () => {
   save();
   haptic(8);
   render();
-  toast(
-    S.cfg.budgetRollover
-      ? "Budget Rollover ON ✔ (unused limits carry forward)"
-      : "Budget Rollover OFF",
-  );
+  toast(S.cfg.budgetRollover ? L("rolloverOnToast") : L("rolloverOffToast"));
 });
 // Transaction editor
 function chips() {
@@ -2948,8 +3906,8 @@ function updateSplitPreview() {
   const mine = Math.round((total / count) * 100) / 100;
   const lend = Math.round((total - mine) * 100) / 100;
   prev.textContent = total > 0
-    ? `Your share: ${money(mine)} · Udhar (To Receive): ${money(lend)}`
-    : "Enter total bill amount above";
+    ? L("splitPreviewTxt", { mine: money(mine), lend: money(lend) })
+    : L("enterTotalAmt");
 }
 
 onElement("#xSplitOn", "change", updateSplitPreview);
@@ -3181,9 +4139,9 @@ onElement("#xScanPasteBtn", "click", () => {
 
 onElement("#xPasteApply", "click", () => {
   const raw = $("#xPasteInput")?.value.trim();
-  if (!raw) return toast("Paste bill or SMS text first");
+  if (!raw) return toast(L("magicPasteFirstToast"));
   if (!applyParsedBillToForm(raw, "SMS/Bill Scan")) {
-    toast("Could not detect an amount in that text");
+    toast(L("magicNoAmtToast"));
     return;
   }
   $("#xPastePanel").hidden = true;
@@ -3199,7 +4157,7 @@ async function handleReceiptFileInput(ev) {
     renderReceiptPreview();
     await scanReceiptHints(file, $("#xReceiptPrev"));
   } catch (err) {
-    toast(err.message || "Could not attach image");
+    toast(err.message || L("imgAttachErr"));
   }
 }
 
@@ -3221,7 +4179,7 @@ onElement("#xFxApply", "click", () => {
   const fxAmt = Number($("#xFxAmt")?.value);
   const fxRate = Number($("#xFxRate")?.value);
   if (!Number.isFinite(fxAmt) || fxAmt <= 0 || !Number.isFinite(fxRate) || fxRate <= 0) {
-    toast("Enter valid foreign amount and rate");
+    toast(L("fxInvalidToast"));
     return;
   }
   const converted = Math.round(fxAmt * fxRate * 100) / 100;
@@ -3235,7 +4193,7 @@ onElement("#xFxApply", "click", () => {
   }
   $("#xFxPanel").hidden = true;
   updateSplitPreview();
-  toast(`Converted ${fxAmt} ${code} = ${money(converted)} ✔`);
+  toast(L("fxConvertedToast", { fxAmt, code, amt: money(converted) }));
 });
 
 onElement("#xReceiptClear", "click", () => {
@@ -3313,20 +4271,20 @@ $("#fx").addEventListener("submit", (ev) => {
   const amt = parseAmount($("#xA").value);
   if (!Number.isFinite(amt) || amt <= 0) {
     ev.preventDefault();
-    $("#xE").textContent = "Please enter a valid amount.";
+    $("#xE").textContent = L("errValidAmt");
     $("#xA").focus();
     return;
   }
   if (xt === "xfer") {
     if ($("#xWFrom").value === $("#xWTo").value) {
       ev.preventDefault();
-      $("#xE").textContent = "From aur To wallet alag hone chahiye.";
+      $("#xE").textContent = L("errSameWallet");
     }
     return;
   }
   if (!xc) {
     ev.preventDefault();
-    $("#xE").textContent = "Please pick a category.";
+    $("#xE").textContent = L("errPickCat");
     return;
   }
   if (!ed?.id && !guardBypass) {
@@ -3343,7 +4301,7 @@ $("#fx").addEventListener("submit", (ev) => {
     );
     if (isDup) {
       ev.preventDefault();
-      $("#xGuardMsg").textContent = `⚠️ Possible duplicate: ${money(amt)} already logged today.`;
+      $("#xGuardMsg").textContent = L("dupWarnMsg", { amt: money(amt) });
       $("#xGuardWarn").hidden = false;
       return;
     }
@@ -3357,8 +4315,10 @@ $("#fx").addEventListener("submit", (ev) => {
       const avg30 = last30Total / 30;
       if (avg30 >= 100 && amt >= Math.max(500, avg30 * 3)) {
         ev.preventDefault();
-        $("#xGuardMsg").textContent =
-          `📈 Overspend alert: ${money(amt)} is 3x+ your 30d daily avg (${money(Math.round(avg30))}).`;
+        $("#xGuardMsg").textContent = L("overspendWarnMsg", {
+          amt: money(amt),
+          avg: money(Math.round(avg30)),
+        });
         $("#xGuardWarn").hidden = false;
         return;
       }
@@ -3380,7 +4340,7 @@ $("#dx").addEventListener("close", () => {
   if (!e) return;
   ed = null;
   const sn = snap();
-  let msg = "Saved ✔";
+  let msg = L("savedOk");
   if (r === "save") {
     const old = e.date;
     const parsedAmt = parseAmount($("#xA").value);
@@ -3442,7 +4402,11 @@ $("#dx").addEventListener("close", () => {
             note: `${rawNote || cat(xc).name} split`,
             settled: false,
           });
-          msg = `Saved ${money(finalAmt)} + ${money(lendAmt)} Udhar (${friendName})`;
+          msg = L("savedSplitMsg", {
+            mine: money(finalAmt),
+            lend: money(lendAmt),
+            name: friendName,
+          });
         }
       }
 
@@ -3469,24 +4433,28 @@ $("#dx").addEventListener("close", () => {
     runRec();
     haptic(10);
     if (e.type === "xfer") {
-      msg = `Transferred ${money(e.amt)} (${walletInfo(e.wallet).label} → ${walletInfo(e.toWallet).label})`;
+      msg = L("transferredMsg", {
+        amt: money(e.amt),
+        from: walletInfo(e.wallet).label,
+        to: walletInfo(e.toWallet).label,
+      });
     } else if (e.type === "exp") {
       const l = S.tx.filter((t) => t.date.startsWith(e.date.slice(0, 7))),
         c = cat(e.cat),
         B = +S.cfg.budget || 0;
       if (c.budget && byCat(l)[e.cat] > c.budget)
-        msg = "⚠️ " + c.name + " budget exceeded";
-      else if (B && sumT(l, "exp") > B) msg = "⚠️ Monthly budget exceeded";
+        msg = L("catBudgetExceeded", { cat: c.name });
+      else if (B && sumT(l, "exp") > B) msg = L("monthlyBudgetExceeded");
       else {
         const streak = calcStreak();
-        if (streak.count >= 3) msg = `Saved ✔ · 🔥 ${streak.count}d streak!`;
+        if (streak.count >= 3) msg = L("savedStreak", { count: streak.count });
       }
     }
   } else if (r === "del") {
     S.tx = S.tx.filter((x) => x !== e);
     if (e.id) deleteReceiptBlob(e.id);
     haptic(12);
-    msg = "Deleted";
+    msg = L("deletedMsg");
   } else return;
   save();
   render();
@@ -3549,7 +4517,7 @@ $("#dc").addEventListener("close", () => {
   }
   save();
   render();
-  if (r === "del") toast("Category deleted", sn);
+  if (r === "del") toast(L("catDeletedToast"), sn);
 });
 
 /* Theme settings */
@@ -3617,10 +4585,10 @@ function cycleTheme() {
   theme();
 
   const messages = {
-    auto: "Theme: Auto (follows your device)",
-    light: "Theme: Light",
-    dark: "Theme: Dark",
-    amoled: "Theme: Pure Black AMOLED 🖤",
+    auto: L("themeAutoMsg"),
+    light: L("themeLightMsg"),
+    dark: L("themeDarkMsg"),
+    amoled: L("themeAmoledMsg"),
   };
 
   toast(messages[S.cfg.theme]);
@@ -3649,7 +4617,7 @@ function dl(name, text, type) {
 
 $("#xPdf").onclick = () => {
   if (!window.jspdf?.jsPDF) {
-    alert("PDF library could not load. Check your internet connection.");
+    alert(L("pdfLibErr"));
     return;
   }
 
@@ -3987,11 +4955,16 @@ $("#xPdf").onclick = () => {
     pdf.setTextColor(...colors.dark);
     const parts = [];
     if (goalsCount > 0) {
-      parts.push(`Savings Goals (${goalsCount}): ${formatMoney(goalsSaved)} saved`);
+      parts.push(
+        L("pdfGoalsSummary", { count: goalsCount, amt: formatMoney(goalsSaved) }),
+      );
     }
     if (pendingRec > 0 || pendingPay > 0) {
       parts.push(
-        `Pending Udhar — To Receive: ${formatMoney(pendingRec)} | To Pay: ${formatMoney(pendingPay)}`,
+        L("pdfPendingSummary", {
+          rec: formatMoney(pendingRec),
+          pay: formatMoney(pendingPay),
+        }),
       );
     }
     pdf.text(parts.join("   •   "), margin + 4, y + 8);
@@ -4033,14 +5006,14 @@ $("#xBk").onclick = async () => {
     "application/json",
   );
   const rc = Object.keys(receipts).length;
-  toast(rc ? `Backup exported (with ${rc} receipt photos) ⬆` : "Backup exported ⬆");
+  toast(rc ? L("backupExportedReceipts", { count: rc }) : L("backupExported"));
 };
 $("#iBk").onclick = () => $("#file").click();
 $("#file").onchange = async (e) => {
   try {
     const d = JSON.parse(await e.target.files[0].text());
     if (!Array.isArray(d.cats) || !Array.isArray(d.tx)) throw 0;
-    if (confirm("Replace all current data with this backup?")) {
+    if (confirm(L("confirmRestoreBackup"))) {
       S.cats = d.cats;
       S.tx = d.tx;
       if (Array.isArray(d.goals)) S.goals = d.goals;
@@ -4074,22 +5047,22 @@ $("#file").onchange = async (e) => {
       save();
       theme();
       render();
-      toast("Backup restored ✔");
+      toast(L("backupRestoredToast"));
     }
   } catch (x) {
-    alert("This is not a valid backup file.");
+    alert(L("invalidBackupErr"));
   }
   e.target.value = "";
 };
 $("#clrT").onclick = () => {
-  if (!S.tx.length) return toast("No transactions to delete");
-  if (confirm("Delete ALL transactions? Categories are kept.")) {
+  if (!S.tx.length) return toast(L("noTxToDelete"));
+  if (confirm(L("confirmDeleteAllTx"))) {
     const sn = snap();
     S.tx = [];
     clearAllReceiptBlobs();
     save();
     render();
-    toast("All transactions deleted", sn);
+    toast(L("allTxDeletedToast"), sn);
   }
 };
 
@@ -4132,12 +5105,12 @@ $("#dg").addEventListener("close", () => {
     save();
     haptic(10);
     render();
-    toast(`Goal saved: ${g.name}`);
+    toast(L("goalSavedToast", { name: g.name }));
   } else if (r === "del") {
     S.goals = (S.goals || []).filter((x) => x !== g);
     save();
     render();
-    toast("Goal deleted", sn);
+    toast(L("goalDeletedToast"), sn);
   }
 });
 
@@ -4198,12 +5171,12 @@ $("#du").addEventListener("close", () => {
     save();
     haptic(10);
     render();
-    toast(`Saved udhar with ${u.person}`);
+    toast(L("savedSplitEntry", { person: u.person }));
   } else if (r === "del") {
     S.udhar = (S.udhar || []).filter((x) => x !== u);
     save();
     render();
-    toast("Udhar entry deleted", sn);
+    toast(L("deletedSplitEntry"), sn);
   }
 });
 
@@ -4407,8 +5380,8 @@ function enterAuthenticatedApp(user) {
 function openAuthModal() {
   $("#authErr").textContent = "";
   $("#authProviderHint").textContent = hasFirebaseConfig()
-    ? "Uses official Google Sign-In via Firebase — your password is never entered on this site."
-    : "Guest mode active. Add Firebase config in auth-config.js to enable Google Sign-In.";
+    ? L("authHintFb")
+    : L("authHintGuest");
   $("#authDialog").showModal();
 }
 
@@ -4694,12 +5667,12 @@ async function pushCloudState(manual = false) {
     captureCloudShadow();
     syncState = "synced";
     updateSyncUI();
-    if (manual) toast("☁️ Synced with Firestore DB!");
+    if (manual) toast(L("syncedFirestoreToast"));
   } catch (err) {
     console.warn("Firestore push error:", err);
     syncState = navigator.onLine ? "setup" : "offline";
     updateSyncUI();
-    if (manual) toast("⚠️ Cloud sync failed — check Firestore rules");
+    if (manual) toast(L("syncFailToast"));
   }
 }
 
@@ -4895,7 +5868,7 @@ onElement("#magicForm", "submit", (ev) => {
   const input = $("#magicInput");
   const parsed = parseMagicInput(input.value);
   if (!parsed) {
-    toast("Type amount + item, e.g. 'chai 20 cash'");
+    toast(L("magicEmptyToast"));
     return;
   }
   const todayStr = ymd(new Date());
@@ -4944,7 +5917,7 @@ onElement("#magicForm", "submit", (ev) => {
           $("#magicForm").requestSubmit();
         }
       };
-      rec.onerror = () => toast("Voice input unavailable");
+      rec.onerror = () => toast(L("voiceUnavailableToast"));
       rec.onend = () => micBtn.classList.remove("listening");
       rec.start();
     } catch (e) {
@@ -5003,7 +5976,7 @@ onElement("#pAddBtn", "click", () => {
   const amt = parseAmount($("#pAmt").value);
   const catId = $("#pCat").value;
   if (!label || !Number.isFinite(amt) || amt <= 0 || !catId) {
-    toast("Enter label, valid amount, and category");
+    toast(L("quickMissingToast"));
     return;
   }
   ensureDefaultPresets();
@@ -5021,7 +5994,7 @@ onElement("#pAddBtn", "click", () => {
   $("#pAmt").value = "";
   renderPresetsList();
   render();
-  toast(`Added shortcut: ${label}`);
+  toast(L("quickAddedToast", { label }));
 });
 
 // ---- Privacy, Reminder, Sync Now, CSV & Share Summary ----
@@ -5030,7 +6003,7 @@ onElement("#privacyToggle", "click", () => {
   applyPrivacy();
   save();
   haptic(8);
-  toast(S.cfg.privacy ? "🙈 Privacy mode ON" : "👁️ Amounts visible");
+  toast(S.cfg.privacy ? L("privacyOnToast") : L("privacyOffToast"));
 });
 
 onElement("#syncNowBtn", "click", () => pushCloudState(true));
@@ -5045,8 +6018,8 @@ function checkEveningReminder() {
   const hasToday = S.tx.some((t) => t.date === todayStr) || (S.cfg.noSpendDays || []).includes(todayStr);
   if (!hasToday) {
     try {
-      new Notification("Expense Tracker Reminder 💰", {
-        body: "Aaj ka kharch log kiya? 1-tap mein add karo ya No-Spend Day mark karo!",
+      new Notification(L("notifTitle"), {
+        body: L("notifBody"),
         icon: "icons/icon-192.png",
       });
       localStorage.setItem("ex.rem." + todayStr, "1");
@@ -5056,20 +6029,20 @@ function checkEveningReminder() {
 
 onElement("#remToggle", "click", async () => {
   if (!("Notification" in window)) {
-    toast("Notifications not supported in this browser");
+    toast(L("notifUnsupported"));
     return;
   }
   if (!S.cfg.reminder9pm) {
     const perm = await Notification.requestPermission();
     if (perm !== "granted") {
-      toast("Notification permission denied");
+      toast(L("notifDenied"));
       return;
     }
     S.cfg.reminder9pm = true;
-    toast("🔔 Daily 9 PM check-in enabled!");
+    toast(L("remEnabledToast"));
   } else {
     S.cfg.reminder9pm = false;
-    toast("Reminder turned off");
+    toast(L("remOffToast"));
   }
   save();
   rSet();
@@ -5094,7 +6067,7 @@ onElement("#xCsv", "click", () => {
   ];
   const csv = rows.map((r) => r.map(escCsv).join(",")).join("\n");
   dl("expense-export-" + ymd(new Date()) + ".csv", csv, "text/csv;charset=utf-8");
-  toast("Exported CSV 📊");
+  toast(L("csvExportedToast"));
 });
 
 // ---- Smart CSV Import (RFC-4180 + Bank CSV support) ----
@@ -5255,27 +6228,31 @@ onElement("#csvFile", "change", (ev) => {
   ev.target.value = "";
   if (!file) return;
   const reader = new FileReader();
-  reader.onerror = () => toast("Could not read CSV file");
+  reader.onerror = () => toast(L("csvReadErr"));
   reader.onload = () => {
     pendingCsvRows = parseCsvTransactions(reader.result);
     const sumEl = $("#csvSummary");
     const prevEl = $("#csvPreview");
     const confirmBtn = $("#csvConfirmBtn");
     if (!pendingCsvRows.length) {
-      sumEl.textContent = "No valid rows found. Ensure CSV has Date and Amount columns.";
+      sumEl.textContent = L("csvNoValidRows");
       prevEl.innerHTML = "";
       if (confirmBtn) confirmBtn.disabled = true;
     } else {
       const totalExp = sumT(pendingCsvRows, "exp");
       const totalInc = sumT(pendingCsvRows, "inc");
-      sumEl.textContent = `Found ${pendingCsvRows.length} rows · Expense ${money(totalExp)} · Income ${money(totalInc)}`;
+      sumEl.textContent = L("csvFoundRows", {
+        count: pendingCsvRows.length,
+        exp: money(totalExp),
+        inc: money(totalInc),
+      });
       prevEl.innerHTML = pendingCsvRows
         .slice(0, 8)
         .map((r) => {
-          const c = r.type === "xfer" ? { icon: "⇄", name: "Transfer" } : cat(r.cat);
+          const c = r.type === "xfer" ? { icon: "⇄", name: L("xfer") } : cat(r.cat);
           return `<div class="csv-row"><span>${esc(r.date)} · ${esc(c.icon)} ${esc(r.note || c.name)}</span><b class="${r.type === "inc" ? "pos" : ""}">${r.type === "inc" ? "+" : "−"}${money(r.amt)}</b></div>`;
         })
-        .join("") + (pendingCsvRows.length > 8 ? `<div class="m">+ ${pendingCsvRows.length - 8} more rows...</div>` : "");
+        .join("") + (pendingCsvRows.length > 8 ? `<div class="m">${esc(L("csvMoreRows", { count: pendingCsvRows.length - 8 }))}</div>` : "");
       if (confirmBtn) confirmBtn.disabled = false;
     }
     $("#dcsv").returnValue = "";
@@ -5300,7 +6277,7 @@ $("#dcsv")?.addEventListener("close", () => {
   save();
   haptic(12);
   render();
-  toast(`Imported ${imported.length} transactions 📥`);
+  toast(L("csvImportedToast", { count: imported.length }));
 });
 
 onElement("#xShare", "click", async () => {
@@ -5329,7 +6306,7 @@ onElement("#xShare", "click", async () => {
   }
   try {
     await navigator.clipboard.writeText(summary);
-    toast("Summary copied to clipboard! 📋");
+    toast(L("summaryCopiedToast"));
   } catch (e) {
     alert(summary);
   }
@@ -5367,7 +6344,12 @@ onElement("#txDeleteSel", "click", () => {
   save();
   haptic(14);
   render();
-  toast(`Deleted ${toDelete.size} transaction${toDelete.size > 1 ? "s" : ""}`, sn);
+  toast(
+    toDelete.size === 1
+      ? L("deletedOneToast")
+      : L("deletedManyToast", { count: toDelete.size }),
+    sn,
+  );
 });
 
 onElement("#uSettleLog", "change", (ev) => {
@@ -5406,7 +6388,7 @@ $("#duSettle")?.addEventListener("close", () => {
       wallet: wId,
       toWallet: "",
       date: ymd(new Date()),
-      note: `Udhar settled: ${u.person}${u.note ? " · " + u.note : ""}`.slice(0, 300),
+      note: `${L("settledNotePrefix", { person: u.person })}${u.note ? " · " + u.note : ""}`.slice(0, 300),
       rep: "",
       ts: Date.now(),
     });
@@ -5421,8 +6403,11 @@ $("#duSettle")?.addEventListener("close", () => {
   render();
   toast(
     u.settledWallet
-      ? `Settled with ${u.person} & updated ${walletInfo(u.settledWallet).label} ✔`
-      : `Settled with ${u.person} ✔`,
+      ? L("settledWithWallet", {
+          person: u.person,
+          wallet: walletInfo(u.settledWallet).label,
+        })
+      : L("settledWith", { person: u.person }),
     sn,
   );
 });
@@ -5455,7 +6440,7 @@ function renderWalletsManager() {
     if (delBtn) {
       delBtn.onclick = () => {
         const usedCount = S.tx.filter((t) => t.wallet === w.id || t.toWallet === w.id).length;
-        if (usedCount > 0 && !confirm(`Reassign ${usedCount} transactions to UPI and remove ${w.label}?`)) {
+        if (usedCount > 0 && !confirm(L("confirmReassignWallet", { count: usedCount, label: w.label }))) {
           return;
         }
         if (usedCount > 0) {
@@ -5468,7 +6453,7 @@ function renderWalletsManager() {
         save();
         renderWalletsManager();
         render();
-        toast(`Removed ${w.label}`);
+        toast(L("removedWalletToast", { label: w.label }));
       };
     }
     listEl.append(row);
@@ -5496,12 +6481,12 @@ onElement("#wAddBtn", "click", () => {
   const limit = kind === "credit" ? Math.max(0, Number($("#wNewLimit")?.value) || 0) : 0;
   const dueDay = kind === "credit" ? Math.min(31, Math.max(0, Math.round(Number($("#wNewDue")?.value) || 0))) : 0;
   if (!label) {
-    toast("Enter wallet or card name");
+    toast(L("enterWalletName"));
     return;
   }
   const current = getWallets();
   if (current.length >= 30) {
-    toast("Maximum 30 wallets allowed");
+    toast(L("maxWalletsToast"));
     return;
   }
   current.push({
@@ -5522,7 +6507,7 @@ onElement("#wAddBtn", "click", () => {
   save();
   renderWalletsManager();
   render();
-  toast(`Added ${icon} ${label} ✔`);
+  toast(L("addedWalletToast", { icon, label }));
 });
 
 $("#dw")?.addEventListener("close", () => {
@@ -5541,7 +6526,7 @@ $("#dw")?.addEventListener("close", () => {
   save();
   haptic(10);
   render();
-  toast("Wallets & balances updated ✔");
+  toast(L("walletsUpdatedToast"));
 });
 
 // ---- Language & PDF Scope ----
@@ -5549,7 +6534,7 @@ onElement("#langSel", "change", (e) => {
   S.cfg.lang = I18N[e.target.value] ? e.target.value : "en";
   save();
   render();
-  toast("Language updated ✔");
+  toast(L("langUpdatedToast"));
 });
 
 $("#accentPicker")?.addEventListener("click", (ev) => {
@@ -5561,12 +6546,17 @@ $("#accentPicker")?.addEventListener("click", (ev) => {
   save();
   theme();
   rSet();
-  toast(`Accent: ${pick.label} ✔`);
+  toast(L("accentUpdatedToast", { label: pick.label }));
 });
 
 onElement("#pdfScope", "change", (e) => {
   S.cfg.pdfScope = e.target.value === "month" ? "month" : "all";
   save();
+  rSet();
+});
+
+onElement("#pdfQuickBtn", "click", () => {
+  $("#xPdf")?.click();
 });
 
 // ---- 4-Digit App PIN Lock ----
@@ -5669,10 +6659,10 @@ function openPinOverlay(flow) {
   pinBuffer = "";
   if (flow === "create") pinFirstEntry = "";
   const titles = {
-    unlock: ["Enter 4-Digit PIN", "Unlock your expense tracker"],
-    create: ["Create 4-Digit PIN", "Choose a 4-digit app lock PIN"],
-    confirm: ["Confirm PIN", "Re-enter your 4-digit PIN"],
-    disable: ["Remove PIN Lock", "Enter your current 4-digit PIN"],
+    unlock: [L("pinTitleUnlock"), L("pinSubUnlock")],
+    create: [L("pinTitleCreate"), L("pinSubCreate")],
+    confirm: [L("pinTitleConfirm"), L("pinSubConfirm")],
+    disable: [L("pinTitleDisable"), L("pinSubDisable")],
   };
   const [t, s] = titles[flow] || titles.unlock;
   $("#pinTitle").textContent = t;
@@ -5697,13 +6687,13 @@ onElement("#pinBioBtn", "click", async () => {
       haptic(12);
     }
   } catch (err) {
-    $("#pinErr").textContent = "Biometrics unavailable — enter your 4-digit PIN.";
+    $("#pinErr").textContent = L("bioErrFallback");
   }
 });
 
 onElement("#bioToggle", "click", async () => {
   if (!S.cfg.pinHash) {
-    toast("Set a 4-digit PIN first as fallback 🔒");
+    toast(L("bioSetPinFirst"));
     openPinOverlay("create");
     return;
   }
@@ -5711,21 +6701,21 @@ onElement("#bioToggle", "click", async () => {
     S.cfg.bioCredId = "";
     save();
     rSet();
-    toast("Biometric unlock disabled");
+    toast(L("bioDisabledToast"));
     return;
   }
   const avail = await isBiometricAvailable();
   if (!avail) {
-    toast("Fingerprint / Face ID hardware unavailable in this browser");
+    toast(L("bioHardwareUnavail"));
     return;
   }
   try {
     S.cfg.bioCredId = await registerBiometricLock();
     save();
     rSet();
-    toast("🧬 Biometric / Passkey unlock enabled!");
+    toast(L("bioEnabledToast"));
   } catch (err) {
-    toast(err.message || "Biometric setup cancelled");
+    toast(err.message || L("cancelBtn"));
   }
 });
 
@@ -5740,14 +6730,20 @@ onElement("#pinSetupBtn", "click", () => {
 
 onElement("#autoLockToggle", "click", () => {
   if (!S.cfg.pinHash) {
-    toast("Set a 4-digit PIN first 🔒");
+    toast(L("bioSetPinFirst"));
     openPinOverlay("create");
     return;
   }
   S.cfg.autoLock = !S.cfg.autoLock;
   save();
   rSet();
-  toast(S.cfg.autoLock ? "🔒 Auto-lock on tab return enabled" : "Auto-lock turned off");
+  toast(S.cfg.autoLock ? L("autoLockOnToast") : L("autoLockOffToast"));
+});
+
+onElement("#lockNowBtn", "click", () => {
+  if (!S.cfg.pinHash) return;
+  pinUnlocked = false;
+  openPinOverlay("unlock");
 });
 
 $("#pinPad")?.addEventListener("click", async (ev) => {
@@ -5778,7 +6774,7 @@ $("#pinPad")?.addEventListener("click", async (ev) => {
     if (entered !== pinFirstEntry) {
       pinBuffer = "";
       updatePinDots();
-      $("#pinErr").textContent = "PINs did not match. Try again.";
+      $("#pinErr").textContent = L("pinMismatch");
       return;
     }
     S.cfg.pinHash = await hashPin(entered);
@@ -5786,7 +6782,7 @@ $("#pinPad")?.addEventListener("click", async (ev) => {
     save();
     $("#pinLock").hidden = true;
     rSet();
-    toast("🔒 4-Digit PIN Lock enabled!");
+    toast(L("pinEnabledToast"));
     return;
   }
 
@@ -5795,7 +6791,7 @@ $("#pinPad")?.addEventListener("click", async (ev) => {
     pinBuffer = "";
     updatePinDots();
     haptic(25);
-    $("#pinErr").textContent = "Incorrect PIN. Try again.";
+    $("#pinErr").textContent = L("pinIncorrect");
     return;
   }
 
@@ -5807,7 +6803,7 @@ $("#pinPad")?.addEventListener("click", async (ev) => {
     save();
     $("#pinLock").hidden = true;
     rSet();
-    toast("PIN Lock removed");
+    toast(L("pinRemovedToast"));
     return;
   }
 
@@ -5831,12 +6827,11 @@ $("#googleAuthBtn").onclick = async () => {
       });
       return;
     } catch (err) {
-      $("#authErr").textContent = err.message || "Google Sign-In cancelled.";
+      $("#authErr").textContent = err.message || L("cancelBtn");
       return;
     }
   }
-  $("#authErr").textContent =
-    "Google Sign-In ke liye auth-config.js mein apna Firebase Web Config add karo (ya Guest mode use karo).";
+  $("#authErr").textContent = L("authNoConfigErr");
 };
 
 $("#closeAuthBtn").onclick = () => {
@@ -5864,7 +6859,7 @@ $("#logoutBtn").onclick = async () => {
     photo: "",
     provider: "guest",
   });
-  toast("Signed out (Guest mode active)");
+  toast(L("signedOutToast"));
 };
 
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -6111,7 +7106,7 @@ async function importGroupFromTokenOrId(rawInput, switchToTab = false) {
     } catch (e) {}
   }
   if (!g) {
-    if (!switchToTab) toast("Invalid group invite link or code");
+    if (!switchToTab) toast(L("invalidGroupInvite"));
     else render();
     return;
   }
@@ -6126,7 +7121,7 @@ async function importGroupFromTokenOrId(rawInput, switchToTab = false) {
   }
   render();
   openGroupRoom(g.id);
-  toast(`Joined group "${g.name}" ✈️`);
+  toast(L("joinedGroupToast", { name: g.name }));
 }
 
 function rGroups() {
@@ -6179,11 +7174,11 @@ function renderGroupRoom(g) {
   if (settleBox) {
     settleBox.innerHTML = transfers.length
       ? ""
-      : '<p class="m" style="margin:4px 0">Everyone is settled up! 🎉</p>';
+      : `<p class="m" style="margin:4px 0">${esc(L("allSettledMsg"))}</p>`;
     transfers.forEach((tr) => {
       const row = $d.createElement("div");
       row.className = "settle-item";
-      row.innerHTML = `<span><b>${esc(tr.from)}</b> → <b>${esc(tr.to)}</b>: <b>${money(tr.amt)}</b></span><button type="button">+ Udhar</button>`;
+      row.innerHTML = `<span><b>${esc(tr.from)}</b> → <b>${esc(tr.to)}</b>: <b>${money(tr.amt)}</b></span><button type="button">${esc(L("addToLedgerBtn"))}</button>`;
       row.querySelector("button").onclick = () => {
         (S.udhar ||= []).push({
           id: uid(),
@@ -6191,12 +7186,12 @@ function renderGroupRoom(g) {
           person: tr.from.toLowerCase() === "you" ? tr.to : tr.from,
           amt: tr.amt,
           date: ymd(new Date()),
-          note: `${g.name} group split`,
+          note: L("groupSplitNote", { name: g.name }),
           settled: false,
         });
         save();
         render();
-        toast(`Added ${money(tr.amt)} to Udhar Ledger 🤝`);
+        toast(L("addedLedgerToast", { amt: money(tr.amt) }));
       };
       settleBox.append(row);
     });
@@ -6218,14 +7213,14 @@ function renderGroupRoom(g) {
     expUl.innerHTML = "";
     const exps = [...(g.expenses || [])].reverse();
     if (!exps.length) {
-      expUl.innerHTML = '<li class="empty">No expenses in this group yet.</li>';
+      expUl.innerHTML = `<li class="empty">${esc(L("noGroupExpYet"))}</li>`;
     } else {
       exps.forEach((ex) => {
         const li = $d.createElement("li");
         li.innerHTML = `
           <div class="b">
             <div class="t">${esc(ex.desc)}</div>
-            <div class="m">Paid by ${esc(ex.paidBy)} · ${esc(fmtDay(ex.date))}</div>
+            <div class="m">${esc(L("paidByDate", { by: ex.paidBy, date: fmtDay(ex.date) }))}</div>
           </div>
           <div class="r" style="display:flex;align-items:center;gap:8px">
             <b>${money(ex.amt)}</b>
@@ -6280,7 +7275,7 @@ onElement("#joinGroupBtn", "click", () => {
 
 onElement("#groupJoinGo", "click", () => {
   const raw = $("#groupJoinInput")?.value.trim();
-  if (!raw) return toast("Paste an invite link or code");
+  if (!raw) return toast(L("pasteInviteToast"));
   $("#groupJoinBox").hidden = true;
   $("#groupJoinInput").value = "";
   importGroupFromTokenOrId(raw, false);
@@ -6295,7 +7290,7 @@ onElement("#grCreateSaveBtn", "click", () => {
       .filter(Boolean),
   )].slice(0, 25);
   if (!name || members.length < 2) {
-    toast("Enter group name & at least 2 members");
+    toast(L("groupReqToast"));
     return;
   }
   const g = {
@@ -6313,7 +7308,7 @@ onElement("#grCreateSaveBtn", "click", () => {
   syncGroupToCloud(g);
   rGroups();
   openGroupRoom(g.id);
-  toast(`Created group "${g.name}" ✈️`);
+  toast(L("createdGroupToast", { name: g.name }));
 });
 
 onElement("#geAddExpBtn", "click", () => {
@@ -6323,7 +7318,7 @@ onElement("#geAddExpBtn", "click", () => {
   const amt = parseAmount($("#geAmt")?.value);
   const paidBy = $("#gePaidBy")?.value || g.members[0];
   if (!desc || !Number.isFinite(amt) || amt <= 0) {
-    toast("Enter expense description and valid amount");
+    toast(L("groupExpReqToast"));
     return;
   }
   (g.expenses ||= []).push({
@@ -6341,7 +7336,7 @@ onElement("#geAddExpBtn", "click", () => {
   $("#geAmt").value = "";
   renderGroupRoom(g);
   rGroups();
-  toast(`Added ${money(amt)} split ✔`);
+  toast(L("addedSplitToast", { amt: money(amt) }));
 });
 
 onElement("#grShareLinkBtn", "click", async () => {
@@ -6350,9 +7345,9 @@ onElement("#grShareLinkBtn", "click", async () => {
   const url = `${location.origin}${location.pathname}?group=${encodeURIComponent(encodeGroupShare(g))}`;
   try {
     await navigator.clipboard.writeText(url);
-    toast("Invite link copied! 🔗 Share with friends");
+    toast(L("inviteCopiedToast"));
   } catch (e) {
-    prompt("Copy invite link:", url);
+    prompt(L("copyInvitePrompt"), url);
   }
 });
 
@@ -6360,17 +7355,17 @@ onElement("#grSyncBtn", "click", async () => {
   const g = GROUPS.find((x) => x.id === activeGroupId);
   if (!g) return;
   const ok = await syncGroupToCloud(g);
-  toast(ok ? "☁️ Group synced to Firestore!" : "Could not sync group to cloud");
+  toast(ok ? L("groupSyncedToast") : L("groupSyncFailToast"));
 });
 
 onElement("#grDelBtn", "click", () => {
   const g = GROUPS.find((x) => x.id === activeGroupId);
   if (!g) return;
-  if (!confirm(`Delete group "${g.name}"?`)) return;
+  if (!confirm(L("confirmDeleteGroup", { name: g.name }))) return;
   GROUPS = GROUPS.filter((x) => x.id !== g.id);
   saveGroupsData();
   activeGroupId = "";
   $("#dGroup").close();
   rGroups();
-  toast(`Deleted "${g.name}"`);
+  toast(L("deletedGroupToast", { name: g.name }));
 });

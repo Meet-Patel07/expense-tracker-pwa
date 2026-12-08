@@ -2931,3 +2931,34 @@ body.privacy-on .plan-summary b {
   border: 1px solid var(--line);
   cursor: pointer;
 }
+
+.set-stack {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.set-info {
+  flex: 1;
+  min-width: 185px;
+}
+
+.set-help {
+  display: block;
+  color: var(--mut);
+  font-size: 0.76rem;
+  line-height: 1.35;
+  margin-top: 3px;
+}
+
+.set-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lock-now-btn {
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--a);
+  border-color: rgba(99, 102, 241, 0.25);
+}
