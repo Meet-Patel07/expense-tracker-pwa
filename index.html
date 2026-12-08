@@ -54,6 +54,7 @@
           <button type="button" data-k="0">0</button>
           <button type="button" data-k="back" aria-label="Backspace">⌫</button>
         </div>
+        <button type="button" id="pinBioBtn" class="bio-btn" hidden>🧬 Unlock with Biometrics</button>
       </div>
     </div>
 
@@ -344,6 +345,10 @@
               placeholder="0"
             />
             <div id="oBar"></div>
+            <div class="rollover-row">
+              <span data-i18n="budgetRolloverLbl">Rollover unused category budget</span>
+              <button id="rolloverToggle" type="button" class="toggle-pill">Off</button>
+            </div>
           </div>
           <div class="filter-panel">
             <h3 class="filter-title" data-i18n="filterCats">Filter categories</h3>
@@ -417,6 +422,24 @@
           <ul id="udharList" class="list"></ul>
           <p id="udharEmpty" class="empty" data-i18n="emptyUdhar" hidden>
             No pending udhar or splits. All settled! 🎉
+          </p>
+
+          <div class="category-section-heading" style="margin-top:18px">
+            <h3 data-i18n="groupSplitHeading">✈️ Shared Trip / Flat Split</h3>
+            <div class="group-head-btns">
+              <button id="joinGroupBtn" type="button" class="ghost">🔗 Join</button>
+              <button id="addGroupBtn" type="button" class="pri category-add-btn">+ New Group</button>
+            </div>
+          </div>
+          <div id="groupJoinBox" class="paste-panel" hidden>
+            <div class="row">
+              <input id="groupJoinInput" placeholder="Paste group invite link or code..." />
+              <button id="groupJoinGo" type="button" class="pri" style="flex:none">Join Room</button>
+            </div>
+          </div>
+          <ul id="groupsList" class="list"></ul>
+          <p id="groupsEmpty" class="empty" hidden>
+            Create a group for trips or flatmates — auto-calculates who owes whom!
           </p>
         </div>
 
@@ -555,8 +578,8 @@
             </div>
           </div>
           <div class="set">
-            <span data-i18n="setWalletBal">Wallet opening balances</span>
-            <button id="openWalletBalBtn" type="button" class="toggle-pill" data-i18n="setBalancesBtn">Set Balances</button>
+            <span data-i18n="setWalletBal">Wallets & Credit Cards</span>
+            <button id="openWalletBalBtn" type="button" class="toggle-pill" data-i18n="setBalancesBtn">Manage Wallets</button>
           </div>
           <div class="set">
             <span data-i18n="setPin">App 4-digit PIN lock</span>
@@ -565,6 +588,10 @@
           <div class="set" id="autoLockRow">
             <span data-i18n="setAutoLock">Auto-lock on tab return</span>
             <button id="autoLockToggle" type="button" class="toggle-pill">Off</button>
+          </div>
+          <div class="set" id="bioRow">
+            <span data-i18n="setBio">Biometric / Passkey unlock</span>
+            <button id="bioToggle" type="button" class="toggle-pill">Off</button>
           </div>
           <div class="set">
             <span data-i18n="setRem">Daily 9 PM check-in reminder</span>
@@ -626,6 +653,21 @@
           <button type="button" data-add="100">+100</button>
           <button type="button" data-add="500">+500</button>
           <button type="button" data-add="clear" class="amt-clear">Clear</button>
+          <button type="button" id="xFxBtn" class="fx-btn">💱 FX</button>
+        </div>
+        <div id="xFxPanel" class="fx-panel" hidden>
+          <div class="row">
+            <select id="xFxCur" aria-label="Foreign currency">
+              <option value="85">🇺🇸 USD (~85)</option>
+              <option value="91">🇪🇺 EUR (~91)</option>
+              <option value="108">🇬🇧 GBP (~108)</option>
+              <option value="23.2">🇦🇪 AED (~23.2)</option>
+              <option value="63">🇸🇬 SGD (~63)</option>
+            </select>
+            <input id="xFxAmt" type="number" step="any" min="0" placeholder="Foreign amt" />
+            <input id="xFxRate" type="number" step="any" min="0.01" value="85" placeholder="Rate" />
+            <button type="button" id="xFxApply" class="pri" style="flex:none">Convert</button>
+          </div>
         </div>
         <div id="xCatWrap">
           <div class="category-label-row">
@@ -698,13 +740,17 @@
             <div class="receipt-btns">
               <button id="xScanPasteBtn" type="button" class="receipt-pick">✨ Scan SMS / Bill</button>
               <label class="receipt-pick">
+                <input id="xCamInput" type="file" accept="image/*" capture="environment" hidden />
+                <span>📸 Camera</span>
+              </label>
+              <label class="receipt-pick">
                 <input id="xReceiptInput" type="file" accept="image/*" hidden />
                 <span id="xReceiptBtnText">Attach image</span>
               </label>
             </div>
           </div>
           <div id="xPastePanel" class="paste-panel" hidden>
-            <textarea id="xPasteInput" rows="2" placeholder="Paste UPI/Bank SMS or bill text (e.g. Paid Rs. 240 to Swiggy via UPI)"></textarea>
+            <textarea id="xPasteInput" rows="2" placeholder="Paste UPI/Bank SMS or itemized bill lines (e.g. Pizza 450&#10;Coke 80)"></textarea>
             <button id="xPasteApply" type="button" class="pri">Auto-Fill Fields</button>
           </div>
           <p id="xScanStatus" class="m2 scan-status" hidden></p>
@@ -712,6 +758,10 @@
             <img id="xReceiptPrev" alt="Receipt preview" />
             <button id="xReceiptClear" type="button" class="danger-link">✕ Remove</button>
           </div>
+        </div>
+        <div id="xGuardWarn" class="guard-warn" hidden>
+          <span id="xGuardMsg"></span>
+          <button id="xGuardConfirm" type="button" class="pri">Save Anyway</button>
         </div>
         <p class="err" id="xE"></p>
         <div class="acts">
@@ -840,14 +890,79 @@
     </dialog>
     <dialog id="dw">
       <form id="fw" method="dialog">
-        <h3>🏦 Wallet Opening Balances</h3>
-        <p class="sub">Set starting balance so wallet pills match your real cash & bank.</p>
-        <label>📱 UPI / Bank<input id="wOpenUpi" type="number" step="any" placeholder="0" /></label>
-        <label>💵 Cash in hand<input id="wOpenCash" type="number" step="any" placeholder="0" /></label>
-        <label>💳 Card / Savings<input id="wOpenCard" type="number" step="any" placeholder="0" /></label>
+        <h3>💼 Wallets & Credit Cards</h3>
+        <p class="sub">Manage opening balances, custom accounts, & credit card limits.</p>
+        <div id="wManageList" class="wallet-manage-list"></div>
+        <details class="wallet-add-box" id="wAddBox">
+          <summary>+ Add Custom Wallet / Credit Card</summary>
+          <div class="row" style="margin-top:8px">
+            <label>Name<input id="wNewLabel" placeholder="HDFC / SBI Card" /></label>
+            <label style="max-width:76px">Icon<input id="wNewIcon" maxlength="4" placeholder="🏦" /></label>
+          </div>
+          <div class="row">
+            <label>Type
+              <select id="wNewKind">
+                <option value="bank">🏦 Bank / UPI</option>
+                <option value="credit">💳 Credit Card</option>
+                <option value="cash">💵 Cash</option>
+              </select>
+            </label>
+            <label>Opening Bal<input id="wNewOpen" type="number" step="any" placeholder="0" /></label>
+          </div>
+          <div class="row" id="wCreditFields" hidden>
+            <label>Credit Limit<input id="wNewLimit" type="number" min="0" step="any" placeholder="50000" /></label>
+            <label>Due Day (1-31)<input id="wNewDue" type="number" min="1" max="31" placeholder="5" /></label>
+          </div>
+          <button type="button" id="wAddBtn" class="pri wide" style="margin-top:8px">+ Add Account</button>
+        </details>
         <div class="acts">
-          <button value="save" class="pri">Save</button>
-          <button value="cancel" formnovalidate>Cancel</button>
+          <button value="save" class="pri">Save Balances</button>
+          <button value="cancel" formnovalidate>Close</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dGroup">
+      <form id="fGroup" method="dialog">
+        <div id="dGroupCreate" hidden>
+          <h3>✈️ New Shared Split Group</h3>
+          <label>Group / Trip Name<input id="grName" placeholder="Goa Trip / Flat 302" /></label>
+          <label>Members (comma separated)<input id="grMembers" placeholder="You, Rohan, Aman" /></label>
+          <div class="acts">
+            <button type="button" id="grCreateSaveBtn" class="pri">Create Group</button>
+            <button value="close" formnovalidate>Cancel</button>
+          </div>
+        </div>
+        <div id="dGroupRoom" hidden>
+          <div class="img-dialog-bar">
+            <div>
+              <h3 id="grRoomTitle" style="margin:0">Group</h3>
+              <small id="grRoomMeta" class="m"></small>
+            </div>
+            <button value="close" class="close-x" formnovalidate aria-label="Close">✕</button>
+          </div>
+          <div class="group-share-bar">
+            <button type="button" id="grShareLinkBtn">🔗 Copy Invite Link</button>
+            <a id="grWaBtn" class="udhar-remind" target="_blank" rel="noopener">📲 Share Split</a>
+            <button type="button" id="grSyncBtn" class="ghost" hidden>☁️ Cloud Sync</button>
+          </div>
+          <div class="group-add-exp">
+            <div class="row">
+              <input id="geDesc" placeholder="Expense (Hotel, Dinner...)" />
+              <input id="geAmt" type="number" min="0.01" step="any" placeholder="Amount" style="max-width:110px" />
+            </div>
+            <div class="row" style="margin-top:6px">
+              <select id="gePaidBy" aria-label="Paid by member"></select>
+              <button type="button" id="geAddExpBtn" class="pri" style="flex:none">+ Add Split</button>
+            </div>
+          </div>
+          <h4 style="margin:10px 0 6px">Simplified Settlements</h4>
+          <div id="grSettlements" class="group-settlements"></div>
+          <h4 style="margin:10px 0 6px">Group Expenses</h4>
+          <ul id="grExpList" class="list"></ul>
+          <div class="acts">
+            <button type="button" id="grDelBtn" class="danger">Delete Group</button>
+            <button value="close" class="pri" formnovalidate>Done</button>
+          </div>
         </div>
       </form>
     </dialog>

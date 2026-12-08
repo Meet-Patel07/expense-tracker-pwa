@@ -1681,14 +1681,17 @@ select:focus-visible {
 }
 
 .wallet-strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 8px;
   margin: 10px 0 4px;
+  max-width: 100%;
 }
 
 .wallet-pill {
-  flex: 1;
+  width: 100%;
   min-width: 0;
+  overflow: hidden;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -1703,6 +1706,10 @@ select:focus-visible {
   font-size: 0.72rem;
   color: var(--mut);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  max-width: 100%;
 }
 
 .wallet-pill b {
@@ -1710,10 +1717,17 @@ select:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  display: block;
+  max-width: 100%;
 }
 
 .wallet-seg {
   margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.wallet-seg button {
+  flex: 1 1 84px;
 }
 
 .plan-summary {
@@ -2702,4 +2716,218 @@ body.privacy-on .plan-summary b {
   margin: 6px 0 0;
   color: var(--a);
   font-size: 0.78rem;
+}
+
+/* Phase 7: Custom Wallets, Credit Utilization, Rollover, Guards, FX, Biometrics & Groups */
+.bio-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  background: rgba(99, 102, 241, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  cursor: pointer;
+}
+
+.wallet-pill-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  width: 100%;
+}
+
+.wallet-pill-card > div {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.cc-bar-wrap {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.cc-meta {
+  font-size: 0.68rem;
+  color: var(--mut);
+  display: block;
+}
+
+.cc-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.cc-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--a);
+}
+
+.cc-bar.warn > i {
+  background: #f59e0b;
+}
+
+.cc-bar.over > i {
+  background: #ef4444;
+}
+
+.wallet-manage-list {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 8px 0 10px;
+}
+
+.wallet-manage-row {
+  display: grid;
+  grid-template-columns: 1fr 105px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.wallet-manage-row input {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 0.88rem;
+}
+
+.wallet-add-box {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--line);
+  background: var(--bg);
+}
+
+.wallet-add-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--a);
+}
+
+.rollover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.84rem;
+  color: var(--mut);
+}
+
+.rollover-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+.fx-btn {
+  margin-left: auto;
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--a);
+  font-weight: 700;
+}
+
+.fx-panel {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.guard-warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 0.82rem;
+}
+
+.group-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-share-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.group-share-bar button {
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.group-add-exp {
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.group-settlements {
+  display: grid;
+  gap: 6px;
+}
+
+.settle-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.84rem;
+}
+
+.settle-item button {
+  padding: 4px 9px;
+  font-size: 0.76rem;
+  border-radius: 8px;
+}
+
+.group-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  cursor: pointer;
 }

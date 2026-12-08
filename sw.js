@@ -1,5 +1,5 @@
 // Bump VERSION on every deploy so users receive the update.
-const VERSION = "v18";
+const VERSION = "v19";
 const CACHE = "ex-" + VERSION;
 const ASSETS = [
   "./",

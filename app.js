@@ -1,13 +1,13 @@
 const $ = (s) => $d.querySelector(s),
   $d = document;
 const LEGACY_KEY = "ex.v1",
-  AUTH_SESSION_KEY = "ex.auth.session.v1",
-  WALLETS = [
-    { id: "upi", label: "UPI", icon: "📱" },
-    { id: "cash", label: "Cash", icon: "💵" },
-    { id: "card", label: "Card", icon: "💳" },
-  ],
-  COLS = [
+  AUTH_SESSION_KEY = "ex.auth.session.v1";
+const DEFAULT_WALLETS = [
+  { id: "upi", label: "UPI", icon: "📱", kind: "bank", opening: 0, limit: 0, dueDay: 0 },
+  { id: "cash", label: "Cash", icon: "💵", kind: "cash", opening: 0, limit: 0, dueDay: 0 },
+  { id: "card", label: "Card", icon: "💳", kind: "credit", opening: 0, limit: 0, dueDay: 0 },
+];
+const COLS = [
     "#6366f1",
     "#ec4899",
     "#f59e0b",
@@ -22,11 +22,33 @@ const LEGACY_KEY = "ex.v1",
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
-const walletInfo = (id) =>
-  WALLETS.find((w) => w.id === id) || WALLETS[0];
+function getWallets() {
+  const list = Array.isArray(S?.cfg?.wallets) && S.cfg.wallets.length
+    ? S.cfg.wallets
+    : DEFAULT_WALLETS.map((w) => ({
+        ...w,
+        opening: Number(S?.cfg?.walletOpening?.[w.id]) || 0,
+      }));
+  return list.map((w) => ({
+    id: String(w.id || "upi"),
+    label: String(w.label || "Wallet").slice(0, 32),
+    icon: String(w.icon || "💳").slice(0, 8),
+    kind: ["bank", "upi", "cash", "credit"].includes(w.kind) ? w.kind : "bank",
+    opening: Number(w.opening) || 0,
+    limit: Math.max(0, Number(w.limit) || 0),
+    dueDay: Math.min(31, Math.max(0, Math.round(Number(w.dueDay) || 0))),
+  }));
+}
+const walletInfo = (id) => {
+  const list = getWallets();
+  return list.find((w) => w.id === id) || list[0] || DEFAULT_WALLETS[0];
+};
 
 let KEY = LEGACY_KEY;
 let S = { cats: [], tx: [], goals: [], udhar: [], cfg: {}, updatedAt: 0 };
+let GROUPS = [];
+let activeGroupId = "";
+let guardBypass = false;
 let currentUser = null;
 let planTab = "budgets";
 let selectedRepDay = null;
@@ -141,6 +163,30 @@ async function clearAllReceiptBlobs() {
   });
 }
 
+async function getAllReceiptBlobs() {
+  const db = await openReceiptDb();
+  if (!db) return {};
+  return new Promise((resolve) => {
+    const out = {};
+    try {
+      const tx = db.transaction(RECEIPT_STORE, "readonly");
+      const req = tx.objectStore(RECEIPT_STORE).openCursor();
+      req.onsuccess = (ev) => {
+        const cursor = ev.target.result;
+        if (cursor) {
+          out[String(cursor.key)] = cursor.value;
+          cursor.continue();
+        } else {
+          resolve(out);
+        }
+      };
+      req.onerror = () => resolve(out);
+    } catch (e) {
+      resolve(out);
+    }
+  });
+}
+
 async function migrateInlineReceipts() {
   const inline = (S.tx || []).filter((t) => t.id && t.receipt);
   if (!inline.length) return;
@@ -186,7 +232,10 @@ function ensureDefaultState() {
       reminder9pm: false,
       presets: null,
       walletOpening: { upi: 0, cash: 0, card: 0 },
+      wallets: null,
+      budgetRollover: false,
       pinHash: "",
+      bioCredId: "",
       autoLock: false,
       lang: "en",
       pdfScope: "all",
@@ -196,6 +245,12 @@ function ensureDefaultState() {
   if (!Array.isArray(S.cfg.noSpendDays)) S.cfg.noSpendDays = [];
   if (!S.cfg.walletOpening || typeof S.cfg.walletOpening !== "object") {
     S.cfg.walletOpening = { upi: 0, cash: 0, card: 0 };
+  }
+  if (!Array.isArray(S.cfg.wallets) || !S.cfg.wallets.length) {
+    S.cfg.wallets = DEFAULT_WALLETS.map((w) => ({
+      ...w,
+      opening: Number(S.cfg.walletOpening[w.id]) || 0,
+    }));
   }
 
   if (!S.cats.length) {
@@ -263,6 +318,7 @@ function loadUserData(userId) {
   selectedRepDay = null;
   selectedHeatmapDay = null;
   selectedRepCat = null;
+  loadGroupsData(userId);
   save(!repaired);
   migrateInlineReceipts();
 }
@@ -1077,16 +1133,16 @@ function updateFilterBadges() {
 }
 
 function walletBalances(list = S.tx) {
-  const open = S.cfg?.walletOpening || {};
-  const map = {
-    upi: Number(open.upi) || 0,
-    cash: Number(open.cash) || 0,
-    card: Number(open.card) || 0,
-  };
+  const wallets = getWallets();
+  const map = {};
+  wallets.forEach((w) => {
+    map[w.id] = Number(w.opening) || 0;
+  });
+  const fallbackId = wallets[0]?.id || "upi";
   list.forEach((t) => {
-    const key = WALLETS.some((w) => w.id === t.wallet) ? t.wallet : "upi";
+    const key = map[t.wallet] !== undefined ? t.wallet : fallbackId;
     if (t.type === "xfer") {
-      const toKey = WALLETS.some((w) => w.id === t.toWallet) ? t.toWallet : "cash";
+      const toKey = map[t.toWallet] !== undefined ? t.toWallet : fallbackId;
       map[key] -= t.amt;
       map[toKey] += t.amt;
     } else {
@@ -1096,14 +1152,61 @@ function walletBalances(list = S.tx) {
   return map;
 }
 
+function fillWalletSelects() {
+  const wallets = getWallets();
+  const optsHtml = wallets
+    .map((w) => `<option value="${esc(w.id)}">${esc(w.icon)} ${esc(w.label)}</option>`)
+    .join("");
+
+  const txW = $("#txWallet");
+  if (txW) {
+    const prev = txW.value || "all";
+    txW.innerHTML = '<option value="all">All wallets</option>' + optsHtml;
+    txW.value = [...txW.options].some((o) => o.value === prev) ? prev : "all";
+  }
+
+  ["#xWFrom", "#xWTo", "#uSettleWallet", "#pWallet"].forEach((sel) => {
+    const el = $(sel);
+    if (!el) return;
+    const prev = el.value;
+    el.innerHTML = optsHtml;
+    if ([...el.options].some((o) => o.value === prev)) el.value = prev;
+  });
+
+  const xW = $("#xW");
+  if (xW) {
+    xW.innerHTML = wallets
+      .map(
+        (w) =>
+          `<button type="button" data-w="${esc(w.id)}">${esc(w.icon)} ${esc(w.label)}</button>`,
+      )
+      .join("");
+    xW.querySelectorAll("button[data-w]").forEach((b) => {
+      b.onclick = () => setW(b.dataset.w);
+    });
+    setW(xw);
+  }
+}
+
 function renderWalletStrip() {
   const box = $("#hWallets");
   if (!box) return;
+  const wallets = getWallets();
   const bal = walletBalances(S.tx);
-  box.innerHTML = WALLETS.map(
-    (w) =>
-      `<button type="button" class="wallet-pill" title="Tap to set opening balance"><span>${w.icon} ${w.label}</span><b class="${bal[w.id] < 0 ? "danger-txt" : ""}">${money(bal[w.id])}</b></button>`,
-  ).join("");
+  box.innerHTML = wallets
+    .map((w) => {
+      const v = bal[w.id] || 0;
+      let ccHtml = "";
+      if (w.kind === "credit" && w.limit > 0) {
+        const used = v < 0 ? Math.abs(v) : 0;
+        const pct = Math.min(100, Math.round((used / w.limit) * 100));
+        const cls = pct >= 80 ? "over" : pct >= 30 ? "warn" : "";
+        const dueTxt = w.dueDay ? ` · Due ${w.dueDay}` : "";
+        ccHtml = `<div class="cc-bar-wrap"><span class="cc-meta">${pct}% limit${dueTxt}</span><div class="cc-bar ${cls}"><i style="width:${pct}%"></i></div></div>`;
+      }
+      return `<button type="button" class="wallet-pill wallet-pill-card" title="Tap to manage wallets"><div><span>${esc(w.icon)} ${esc(w.label)}</span> <b class="${v < 0 ? "danger-txt" : ""}">${money(v)}</b></div>${ccHtml}</button>`;
+    })
+    .join("");
   box.querySelectorAll(".wallet-pill").forEach((pill) => {
     pill.onclick = openWalletBalancesModal;
   });
@@ -1416,10 +1519,13 @@ function rTx() {
   $("#tEmpty").hidden = rows.length > 0;
   updateFilterBadges();
 }
-function crow(c, sp, i) {
+function crow(c, sp, i, rollover = 0) {
   const li = $d.createElement("li");
+  const effBudget = c.type === "exp" && c.budget ? Number(c.budget) + rollover : 0;
+  const rollBadge =
+    rollover > 0 ? `<span class="rollover-badge">+${money(rollover)} rollover</span>` : "";
   li.style.setProperty("--i", Math.min(i, 8));
-  li.innerHTML = `<div class="ic" style="background:${col(c.color)}22">${esc(c.icon)}</div><div class="b"><div class="t">${esc(c.name)}</div><div class="m">${c.type === "exp" ? (c.budget ? money(sp) + " of " + money(c.budget) : money(sp) + " spent · no limit") : "Income category"}</div>${c.type === "exp" && c.budget ? pbar(sp, c.budget) : ""}</div>`;
+  li.innerHTML = `<div class="ic" style="background:${col(c.color)}22">${esc(c.icon)}</div><div class="b"><div class="t">${esc(c.name)}${rollBadge}</div><div class="m">${c.type === "exp" ? (effBudget ? money(sp) + " of " + money(effBudget) : money(sp) + " spent · no limit") : "Income category"}</div>${c.type === "exp" && effBudget ? pbar(sp, effBudget) : ""}</div>`;
   li.onclick = () => editC(c.id);
   return li;
 }
@@ -1445,10 +1551,30 @@ function rBud() {
     return;
   }
 
+  const rollBtn = $("#rolloverToggle");
+  if (rollBtn) {
+    const rollOn = Boolean(S.cfg?.budgetRollover);
+    rollBtn.textContent = rollOn ? "On ✔" : "Off";
+    rollBtn.classList.toggle("on", rollOn);
+  }
+
   const l = month();
   const B = +S.cfg.budget || 0;
   const E = sumT(l, "exp");
   const by = byCat(l);
+
+  const rollMap = {};
+  if (S.cfg?.budgetRollover) {
+    const m = ms();
+    const prevKey = ymd(new Date(m.getFullYear(), m.getMonth() - 1, 1)).slice(0, 7);
+    const prevBy = byCat(S.tx.filter((t) => t.date.startsWith(prevKey)));
+    S.cats
+      .filter((c) => c.type === "exp" && Number(c.budget) > 0)
+      .forEach((c) => {
+        const rem = Math.round((Number(c.budget) - (prevBy[c.id] || 0)) * 100) / 100;
+        if (rem > 0) rollMap[c.id] = rem;
+      });
+  }
 
   $("#oB").value = B || "";
 
@@ -1468,9 +1594,10 @@ function rBud() {
     if (c.type !== "exp" || !matchesSearch(c)) return false;
 
     const spent = by[c.id] || 0;
-    const hasLimit = Number(c.budget) > 0;
-    const over = hasLimit && spent > c.budget;
-    const within = hasLimit && spent <= c.budget;
+    const effBud = Number(c.budget) > 0 ? Number(c.budget) + (rollMap[c.id] || 0) : 0;
+    const hasLimit = effBud > 0;
+    const over = hasLimit && spent > effBud;
+    const within = hasLimit && spent <= effBud;
 
     if (status === "over" && !over) return false;
     if (status === "within" && !within) return false;
@@ -1511,7 +1638,7 @@ function rBud() {
   il.innerHTML = "";
 
   expenseCategories.forEach((c, i) => {
-    bl.append(crow(c, by[c.id] || 0, i));
+    bl.append(crow(c, by[c.id] || 0, i, rollMap[c.id] || 0));
   });
 
   incomeCategories.forEach((c, i) => {
@@ -1684,6 +1811,7 @@ function rUdhar() {
   });
 
   $("#udharEmpty").hidden = list.length > 0;
+  rGroups();
 }
 
 function renderHealthAndForecast(l, E, I, B, dim, days) {
@@ -2161,17 +2289,23 @@ function rRep() {
   }
 
   // Wallet breakdown for selected month
-  const walletSpend = { upi: 0, cash: 0, card: 0 };
+  const wallets = getWallets();
+  const walletSpend = {};
+  wallets.forEach((w) => (walletSpend[w.id] = 0));
+  const fallbackW = wallets[0]?.id || "upi";
   l.filter((t) => t.type === "exp").forEach((t) => {
-    const wid = WALLETS.some((w) => w.id === t.wallet) ? t.wallet : "upi";
+    const wid = walletSpend[t.wallet] !== undefined ? t.wallet : fallbackW;
     walletSpend[wid] += t.amt;
   });
   $("#repWallets").innerHTML = E > 0
-    ? WALLETS.map((w) => {
-        const val = walletSpend[w.id];
-        const pct = Math.round((val / E) * 100);
-        return `<div class="br"><div class="bt"><span>${w.icon} ${w.label}</span><small>${pct}%</small><b>${money(val)}</b></div><div class="pb"><div class="ok" style="width:${pct}%"></div></div></div>`;
-      }).join("")
+    ? wallets
+        .filter((w) => walletSpend[w.id] > 0 || ["upi", "cash", "card"].includes(w.id))
+        .map((w) => {
+          const val = walletSpend[w.id] || 0;
+          const pct = Math.round((val / E) * 100);
+          return `<div class="br"><div class="bt"><span>${esc(w.icon)} ${esc(w.label)}</span><small>${pct}%</small><b>${money(val)}</b></div><div class="pb"><div class="ok" style="width:${pct}%"></div></div></div>`;
+        })
+        .join("")
     : '<p class="empty">No wallet spending this month.</p>';
 
   // Top Spends / Merchants breakdown
@@ -2349,6 +2483,9 @@ const I18N = {
     saveBtn: "Save",
     cancelBtn: "Cancel",
     deleteBtn: "Delete",
+    budgetRolloverLbl: "Rollover unused category budget",
+    groupSplitHeading: "✈️ Shared Trip / Flat Split",
+    setBio: "Biometric / Passkey unlock",
   },
   hinglish: {
     tabs: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
@@ -2427,6 +2564,9 @@ const I18N = {
     saveBtn: "Save",
     cancelBtn: "Cancel",
     deleteBtn: "Delete",
+    budgetRolloverLbl: "Bacha hua category budget aage le jao",
+    groupSplitHeading: "✈️ Trip / Roommate Split Group",
+    setBio: "Fingerprint / Face ID unlock",
   },
   gu: {
     tabs: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
@@ -2505,6 +2645,9 @@ const I18N = {
     saveBtn: "સેવ કરો",
     cancelBtn: "રદ કરો",
     deleteBtn: "કાઢો",
+    budgetRolloverLbl: "બચેલું કેટેગરી બજેટ આગળ લઈ જાઓ",
+    groupSplitHeading: "✈️ ટ્રિપ / ફ્લેટ સ્પ્લિટ ગ્રુપ",
+    setBio: "ફિંગરપ્રિન્ટ / બાયોમેટ્રિક લોક",
   },
 };
 
@@ -2566,6 +2709,12 @@ function rSet() {
     remBtn.textContent = on ? "On (9 PM) 🔔" : "Off";
     remBtn.classList.toggle("on", on);
   }
+  const bioBtn = $("#bioToggle");
+  if (bioBtn) {
+    const bioOn = Boolean(S.cfg.bioCredId) && Boolean(S.cfg.pinHash);
+    bioBtn.textContent = bioOn ? "On 🧬" : "Off";
+    bioBtn.classList.toggle("on", bioOn);
+  }
   if (currentUser) {
     const initials = (currentUser.name || "G")
       .split(/\s+/)
@@ -2598,6 +2747,7 @@ function rSet() {
 }
 const R = { home: rHome, tx: rTx, bud: rBud, rep: rRep, set: rSet };
 function render() {
+  fillWalletSelects();
   const dict = I18N[S.cfg?.lang] || I18N.en;
   applyLanguage();
   $("#ttl").textContent = dict.tabs[tab] || tab;
@@ -2756,6 +2906,18 @@ $("#oB").onchange = (e) => {
   save();
   render();
 };
+
+onElement("#rolloverToggle", "click", () => {
+  S.cfg.budgetRollover = !S.cfg.budgetRollover;
+  save();
+  haptic(8);
+  render();
+  toast(
+    S.cfg.budgetRollover
+      ? "Budget Rollover ON ✔ (unused limits carry forward)"
+      : "Budget Rollover OFF",
+  );
+});
 // Transaction editor
 function chips() {
   const b = $("#xC");
@@ -2816,7 +2978,8 @@ $d.querySelectorAll("#xT button").forEach(
   (b) => (b.onclick = () => setT(b.dataset.t)),
 );
 function setW(w) {
-  xw = WALLETS.some((x) => x.id === w) ? w : "upi";
+  const wallets = getWallets();
+  xw = wallets.some((x) => x.id === w) ? w : wallets[0]?.id || "upi";
   $d.querySelectorAll("#xW button").forEach((b) =>
     b.classList.toggle("on", b.dataset.w === xw),
   );
@@ -2897,6 +3060,36 @@ function compressReceiptImage(file) {
 }
 
 function applyParsedBillToForm(rawText, sourceLabel = "Text") {
+  const lines = String(rawText || "")
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  if (lines.length >= 2) {
+    const lineResults = lines.map((l) => parseMagicInput(l)).filter(Boolean);
+    if (lineResults.length >= 2) {
+      const total = Math.round(lineResults.reduce((s, r) => s + r.amt, 0) * 100) / 100;
+      const combinedNotes = lineResults
+        .map((r) => r.note)
+        .filter(Boolean)
+        .slice(0, 4)
+        .join(" + ");
+      if (!$("#xA").value.trim() && total > 0) $("#xA").value = String(total);
+      if (!$("#xN").value.trim() && combinedNotes) $("#xN").value = combinedNotes.slice(0, 120);
+      if (lineResults[0].wallet) setW(lineResults[0].wallet);
+      if (lineResults[0].catId) {
+        xc = lineResults[0].catId;
+        chips();
+      }
+      const st = $("#xScanStatus");
+      if (st) {
+        st.hidden = false;
+        st.textContent = `✨ Itemized Bill (${lineResults.length} lines): Total ${money(total)}`;
+      }
+      return true;
+    }
+  }
+
   const parsed = parseMagicInput(rawText);
   if (!parsed) return false;
   const filled = [];
@@ -2997,7 +3190,7 @@ onElement("#xPasteApply", "click", () => {
   $("#xPasteInput").value = "";
 });
 
-onElement("#xReceiptInput", "change", async (ev) => {
+async function handleReceiptFileInput(ev) {
   const file = ev.target.files?.[0];
   ev.target.value = "";
   if (!file) return;
@@ -3008,6 +3201,41 @@ onElement("#xReceiptInput", "change", async (ev) => {
   } catch (err) {
     toast(err.message || "Could not attach image");
   }
+}
+
+onElement("#xReceiptInput", "change", handleReceiptFileInput);
+onElement("#xCamInput", "change", handleReceiptFileInput);
+
+onElement("#xFxBtn", "click", () => {
+  const panel = $("#xFxPanel");
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) $("#xFxAmt")?.focus();
+});
+
+onElement("#xFxCur", "change", (ev) => {
+  if ($("#xFxRate")) $("#xFxRate").value = ev.target.value;
+});
+
+onElement("#xFxApply", "click", () => {
+  const fxAmt = Number($("#xFxAmt")?.value);
+  const fxRate = Number($("#xFxRate")?.value);
+  if (!Number.isFinite(fxAmt) || fxAmt <= 0 || !Number.isFinite(fxRate) || fxRate <= 0) {
+    toast("Enter valid foreign amount and rate");
+    return;
+  }
+  const converted = Math.round(fxAmt * fxRate * 100) / 100;
+  $("#xA").value = String(converted);
+  const optText = $("#xFxCur")?.selectedOptions?.[0]?.textContent || "FX";
+  const codeMatch = optText.match(/\b([A-Z]{3})\b/);
+  const code = codeMatch ? codeMatch[1] : "FX";
+  const curNote = $("#xN").value.trim();
+  if (!curNote.includes(code)) {
+    $("#xN").value = `${curNote ? curNote + " " : ""}(${fxAmt} ${code} @ ${fxRate})`.trim();
+  }
+  $("#xFxPanel").hidden = true;
+  updateSplitPreview();
+  toast(`Converted ${fxAmt} ${code} = ${money(converted)} ✔`);
 });
 
 onElement("#xReceiptClear", "click", () => {
@@ -3024,12 +3252,16 @@ function editX(id, defaultType = "exp", defaultRep = "") {
   const t = id ? S.tx.find((x) => x.id === id) : null;
   if (id && !t) return;
   manualCatPicked = false;
+  guardBypass = false;
+  if ($("#xGuardWarn")) $("#xGuardWarn").hidden = true;
+  if ($("#xFxPanel")) $("#xFxPanel").hidden = true;
+  fillWalletSelects();
   ed = t || {
     id: "",
     type: defaultType,
     amt: 0,
     cat: defaultCategoryForType(defaultType),
-    wallet: "upi",
+    wallet: getWallets()[0]?.id || "upi",
     date: off ? ymd(ms()) : ymd(new Date()),
     note: "",
     rep: defaultRep || "",
@@ -3095,7 +3327,50 @@ $("#fx").addEventListener("submit", (ev) => {
   if (!xc) {
     ev.preventDefault();
     $("#xE").textContent = "Please pick a category.";
+    return;
   }
+  if (!ed?.id && !guardBypass) {
+    const dateVal = $("#xD").value;
+    const noteVal = $("#xN").value.trim().toLowerCase();
+    const nowTs = Date.now();
+    const isDup = S.tx.some(
+      (t) =>
+        t.type === xt &&
+        Math.abs(t.amt - amt) < 0.01 &&
+        t.date === dateVal &&
+        (!t.ts || nowTs - t.ts < 300000) &&
+        (!noteVal || String(t.note || "").trim().toLowerCase() === noteVal),
+    );
+    if (isDup) {
+      ev.preventDefault();
+      $("#xGuardMsg").textContent = `⚠️ Possible duplicate: ${money(amt)} already logged today.`;
+      $("#xGuardWarn").hidden = false;
+      return;
+    }
+    if (xt === "exp") {
+      const cut = new Date();
+      cut.setDate(cut.getDate() - 30);
+      const cutStr = ymd(cut);
+      const last30Total = S.tx
+        .filter((t) => t.type === "exp" && t.date >= cutStr)
+        .reduce((s, t) => s + Number(t.amt || 0), 0);
+      const avg30 = last30Total / 30;
+      if (avg30 >= 100 && amt >= Math.max(500, avg30 * 3)) {
+        ev.preventDefault();
+        $("#xGuardMsg").textContent =
+          `📈 Overspend alert: ${money(amt)} is 3x+ your 30d daily avg (${money(Math.round(avg30))}).`;
+        $("#xGuardWarn").hidden = false;
+        return;
+      }
+    }
+  }
+});
+
+onElement("#xGuardConfirm", "click", () => {
+  guardBypass = true;
+  if ($("#xGuardWarn")) $("#xGuardWarn").hidden = true;
+  const saveBtn = $d.querySelector('#fx button[value="save"]');
+  $("#fx").requestSubmit(saveBtn || undefined);
 });
 $("#dx").addEventListener("close", () => {
   const r = $("#dx").returnValue,
@@ -3749,12 +4024,17 @@ $("#xPdf").onclick = () => {
   pdf.save(fileName);
 };
 
-$("#xBk").onclick = () =>
+$("#xBk").onclick = async () => {
+  const receipts = await getAllReceiptBlobs();
+  const payload = { ...S, groups: GROUPS, _receipts: receipts };
   dl(
     "expense-backup-" + ymd(new Date()) + ".json",
-    JSON.stringify(S, null, 2),
+    JSON.stringify(payload, null, 2),
     "application/json",
   );
+  const rc = Object.keys(receipts).length;
+  toast(rc ? `Backup exported (with ${rc} receipt photos) ⬆` : "Backup exported ⬆");
+};
 $("#iBk").onclick = () => $("#file").click();
 $("#file").onchange = async (e) => {
   try {
@@ -3765,7 +4045,27 @@ $("#file").onchange = async (e) => {
       S.tx = d.tx;
       if (Array.isArray(d.goals)) S.goals = d.goals;
       if (Array.isArray(d.udhar)) S.udhar = d.udhar;
+      if (Array.isArray(d.groups)) {
+        GROUPS = d.groups;
+        saveGroupsData();
+      }
       S.cfg = Object.assign(S.cfg, d.cfg);
+      if (d._receipts && typeof d._receipts === "object") {
+        await clearAllReceiptBlobs();
+        const txIds = new Set(S.tx.map((t) => t.id));
+        for (const [id, dataUrl] of Object.entries(d._receipts)) {
+          if (typeof dataUrl === "string" && dataUrl.startsWith("data:image")) {
+            await saveReceiptBlob(id, dataUrl);
+            if (txIds.has(id)) {
+              const target = S.tx.find((t) => t.id === id);
+              if (target) {
+                target.hasReceipt = true;
+                target.receipt = "";
+              }
+            }
+          }
+        }
+      }
       ensureDefaultState();
       ensureIncomeCategories();
       ensureDefaultPresets();
@@ -3774,6 +4074,7 @@ $("#file").onchange = async (e) => {
       save();
       theme();
       render();
+      toast("Backup restored ✔");
     }
   } catch (x) {
     alert("This is not a valid backup file.");
@@ -4073,6 +4374,7 @@ function enterAuthenticatedApp(user) {
   const launchParams = new URLSearchParams(location.search);
   const launchTab = launchParams.get("tab");
   const launchPlan = launchParams.get("plan");
+  const launchGroup = launchParams.get("group");
   if (launchPlan && ["budgets", "goals", "udhar", "subs"].includes(launchPlan)) {
     planTab = launchPlan;
   }
@@ -4080,10 +4382,19 @@ function enterAuthenticatedApp(user) {
     tab = launchTab;
     S.cfg.lastTab = tab;
   }
-  render();
+  if (launchGroup) {
+    importGroupFromTokenOrId(launchGroup, true);
+  } else {
+    render();
+  }
   if (launchParams.get("action") === "add") {
     const t = launchParams.get("type") === "inc" ? "inc" : "exp";
     editX("", t);
+  }
+  if (launchTab || launchPlan || launchParams.get("action") || launchGroup) {
+    try {
+      history.replaceState(null, "", location.pathname);
+    } catch (e) {}
   }
   startFirestoreSync();
   checkEveningReminder();
@@ -4158,12 +4469,14 @@ function sanitizeDocForCloud(key, item, ts) {
       type: ["exp", "inc", "xfer"].includes(item.type) ? item.type : "exp",
       amt: Math.max(0.01, Math.round((Number(item.amt) || 0) * 100) / 100),
       date: String(item.date || ymd(new Date())).slice(0, 10),
-      wallet: WALLETS.some((w) => w.id === item.wallet) ? item.wallet : "upi",
+      wallet: getWallets().some((w) => w.id === item.wallet)
+        ? String(item.wallet).slice(0, 40)
+        : "upi",
       ts: Math.max(0, Number(item.ts) || 0),
       cat: String(item.cat || "").slice(0, 64),
       toWallet:
-        item.type === "xfer" && WALLETS.some((w) => w.id === item.toWallet)
-          ? item.toWallet
+        item.type === "xfer" && getWallets().some((w) => w.id === item.toWallet)
+          ? String(item.toWallet).slice(0, 40)
           : "",
       note: String(item.note || "").slice(0, 300),
       rep: ["", "daily", "weekly", "monthly", "yearly"].includes(item.rep)
@@ -4200,8 +4513,8 @@ function sanitizeDocForCloud(key, item, ts) {
     note: String(item.note || "").slice(0, 300),
     settled: Boolean(item.settled),
     settledAt: Math.max(0, Number(item.settledAt) || 0),
-    settledWallet: ["", "upi", "cash", "card"].includes(item.settledWallet)
-      ? item.settledWallet
+    settledWallet: getWallets().some((w) => w.id === item.settledWallet)
+      ? String(item.settledWallet).slice(0, 40)
       : "",
     settledTxId: String(item.settledTxId || "").slice(0, 128),
     updatedAt: ts,
@@ -4226,7 +4539,10 @@ function sanitizeCfgForCloud(cfg) {
       cash: Number(wo.cash) || 0,
       card: Number(wo.card) || 0,
     },
+    wallets: getWallets().slice(0, 30),
+    budgetRollover: Boolean(c.budgetRollover),
     pinHash: String(c.pinHash || "").slice(0, 128),
+    bioCredId: String(c.bioCredId || "").slice(0, 512),
     autoLock: Boolean(c.autoLock),
     lang: String(c.lang || "en").slice(0, 16),
     pdfScope: String(c.pdfScope || "all").slice(0, 16),
@@ -4894,20 +5210,17 @@ function parseCsvTransactions(text) {
 
     const note = (idxNote >= 0 ? String(cols[idxNote] || "").trim() : "").slice(0, 300);
     const rawWallet = idxWallet >= 0 ? String(cols[idxWallet] || "").trim().toLowerCase() : "";
-    const wallet = rawWallet.includes("cash")
-      ? "cash"
-      : rawWallet.includes("card")
-        ? "card"
-        : "upi";
+    const allW = getWallets();
+    const matchW = (raw) => {
+      if (!raw) return allW[0]?.id || "upi";
+      const found = allW.find(
+        (w) => w.id.toLowerCase() === raw || w.label.toLowerCase().includes(raw) || raw.includes(w.label.toLowerCase()),
+      );
+      return found ? found.id : raw.includes("cash") ? "cash" : raw.includes("card") ? "card" : "upi";
+    };
+    const wallet = matchW(rawWallet);
     const rawTo = idxToWallet >= 0 ? String(cols[idxToWallet] || "").trim().toLowerCase() : "";
-    const toWallet =
-      type === "xfer"
-        ? rawTo.includes("cash")
-          ? "cash"
-          : rawTo.includes("card")
-            ? "card"
-            : "upi"
-        : "";
+    const toWallet = type === "xfer" ? matchW(rawTo) : "";
 
     let catId = "";
     if (type !== "xfer") {
@@ -5073,9 +5386,10 @@ $("#duSettle")?.addEventListener("close", () => {
   u.settledAt = Date.now();
   const logToWallet = $("#uSettleLog")?.checked;
   if (logToWallet) {
-    const wId = WALLETS.some((w) => w.id === $("#uSettleWallet").value)
+    const wallets = getWallets();
+    const wId = wallets.some((w) => w.id === $("#uSettleWallet").value)
       ? $("#uSettleWallet").value
-      : "upi";
+      : wallets[0]?.id || "upi";
     const isRec = u.type === "rec";
     const txType = isRec ? "inc" : "exp";
     const txCat = isRec
@@ -5113,29 +5427,121 @@ $("#duSettle")?.addEventListener("close", () => {
   );
 });
 
-// ---- Wallet Opening Balances ----
+// ---- Custom Wallets, Opening Balances & Credit Cards ----
+function renderWalletsManager() {
+  const listEl = $("#wManageList");
+  if (!listEl) return;
+  const wallets = getWallets();
+  const bal = walletBalances(S.tx);
+  listEl.innerHTML = "";
+  wallets.forEach((w) => {
+    const isBuiltIn = ["upi", "cash", "card"].includes(w.id);
+    const row = $d.createElement("div");
+    row.className = "wallet-manage-row";
+    row.dataset.wid = w.id;
+    const creditMeta =
+      w.kind === "credit" && w.limit > 0
+        ? `Limit: ${money(w.limit)}${w.dueDay ? ` · Due ${w.dueDay}th` : ""}`
+        : `Bal: ${money(bal[w.id] || 0)}`;
+    row.innerHTML = `
+      <div>
+        <b>${esc(w.icon)} ${esc(w.label)}</b>
+        <div class="m">${esc(creditMeta)}</div>
+      </div>
+      <input type="number" step="any" data-wopen="${esc(w.id)}" value="${w.opening || ""}" placeholder="0" aria-label="Opening balance for ${esc(w.label)}" />
+      ${isBuiltIn ? '<span class="m" style="font-size:0.72rem">Core</span>' : `<button type="button" class="danger" data-wdel="${esc(w.id)}" style="min-height:32px;padding:4px 8px">🗑</button>`}
+    `;
+    const delBtn = row.querySelector("[data-wdel]");
+    if (delBtn) {
+      delBtn.onclick = () => {
+        const usedCount = S.tx.filter((t) => t.wallet === w.id || t.toWallet === w.id).length;
+        if (usedCount > 0 && !confirm(`Reassign ${usedCount} transactions to UPI and remove ${w.label}?`)) {
+          return;
+        }
+        if (usedCount > 0) {
+          S.tx.forEach((t) => {
+            if (t.wallet === w.id) t.wallet = "upi";
+            if (t.toWallet === w.id) t.toWallet = "upi";
+          });
+        }
+        S.cfg.wallets = getWallets().filter((x) => x.id !== w.id);
+        save();
+        renderWalletsManager();
+        render();
+        toast(`Removed ${w.label}`);
+      };
+    }
+    listEl.append(row);
+  });
+}
+
 function openWalletBalancesModal() {
-  const open = S.cfg?.walletOpening || {};
-  $("#wOpenUpi").value = open.upi || "";
-  $("#wOpenCash").value = open.cash || "";
-  $("#wOpenCard").value = open.card || "";
+  renderWalletsManager();
+  if ($("#wCreditFields")) $("#wCreditFields").hidden = ($("#wNewKind")?.value || "bank") !== "credit";
   $("#dw").returnValue = "";
   $("#dw").showModal();
 }
 
 onElement("#openWalletBalBtn", "click", openWalletBalancesModal);
 
+onElement("#wNewKind", "change", (e) => {
+  if ($("#wCreditFields")) $("#wCreditFields").hidden = e.target.value !== "credit";
+});
+
+onElement("#wAddBtn", "click", () => {
+  const label = $("#wNewLabel")?.value.trim();
+  const icon = $("#wNewIcon")?.value.trim() || "🏦";
+  const kind = $("#wNewKind")?.value || "bank";
+  const opening = Math.round((Number($("#wNewOpen")?.value) || 0) * 100) / 100;
+  const limit = kind === "credit" ? Math.max(0, Number($("#wNewLimit")?.value) || 0) : 0;
+  const dueDay = kind === "credit" ? Math.min(31, Math.max(0, Math.round(Number($("#wNewDue")?.value) || 0))) : 0;
+  if (!label) {
+    toast("Enter wallet or card name");
+    return;
+  }
+  const current = getWallets();
+  if (current.length >= 30) {
+    toast("Maximum 30 wallets allowed");
+    return;
+  }
+  current.push({
+    id: "w_" + uid(),
+    label: label.slice(0, 32),
+    icon: icon.slice(0, 8),
+    kind,
+    opening,
+    limit,
+    dueDay,
+  });
+  S.cfg.wallets = current;
+  $("#wNewLabel").value = "";
+  $("#wNewIcon").value = "";
+  $("#wNewOpen").value = "";
+  if ($("#wNewLimit")) $("#wNewLimit").value = "";
+  if ($("#wNewDue")) $("#wNewDue").value = "";
+  save();
+  renderWalletsManager();
+  render();
+  toast(`Added ${icon} ${label} ✔`);
+});
+
 $("#dw")?.addEventListener("close", () => {
   if ($("#dw").returnValue !== "save") return;
+  const list = getWallets();
+  list.forEach((w) => {
+    const inp = $d.querySelector(`#wManageList input[data-wopen="${CSS.escape(w.id)}"]`);
+    if (inp) w.opening = Math.round((Number(inp.value) || 0) * 100) / 100;
+  });
+  S.cfg.wallets = list;
   S.cfg.walletOpening = {
-    upi: Math.round((Number($("#wOpenUpi").value) || 0) * 100) / 100,
-    cash: Math.round((Number($("#wOpenCash").value) || 0) * 100) / 100,
-    card: Math.round((Number($("#wOpenCard").value) || 0) * 100) / 100,
+    upi: list.find((w) => w.id === "upi")?.opening || 0,
+    cash: list.find((w) => w.id === "cash")?.opening || 0,
+    card: list.find((w) => w.id === "card")?.opening || 0,
   };
   save();
   haptic(10);
   render();
-  toast("Wallet opening balances updated ✔");
+  toast("Wallets & balances updated ✔");
 });
 
 // ---- Language & PDF Scope ----
@@ -5186,6 +5592,78 @@ function updatePinDots() {
   dots.forEach((d, idx) => d.classList.toggle("on", idx < pinBuffer.length));
 }
 
+function bufToB64Url(buf) {
+  const bytes = new Uint8Array(buf);
+  let str = "";
+  bytes.forEach((b) => (str += String.fromCharCode(b)));
+  return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64UrlToBuf(str) {
+  const norm = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(norm);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
+async function isBiometricAvailable() {
+  if (!window.PublicKeyCredential || !navigator.credentials) return false;
+  try {
+    return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch (e) {
+    return false;
+  }
+}
+
+async function registerBiometricLock() {
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    throw new Error("Biometric unlock not supported in this browser");
+  }
+  const challenge = new Uint8Array(32);
+  window.crypto?.getRandomValues?.(challenge);
+  const userId = new Uint8Array(16);
+  window.crypto?.getRandomValues?.(userId);
+  const cred = await navigator.credentials.create({
+    publicKey: {
+      challenge,
+      rp: { name: "LifeExpense Tracker", id: location.hostname || "localhost" },
+      user: {
+        id: userId,
+        name: currentUser?.email || "user@lifeexpense.local",
+        displayName: currentUser?.name || "LifeExpense User",
+      },
+      pubKeyCredParams: [
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 },
+      ],
+      authenticatorSelection: {
+        authenticatorAttachment: "platform",
+        userVerification: "required",
+      },
+      timeout: 60000,
+    },
+  });
+  if (!cred?.rawId) throw new Error("Biometric setup cancelled");
+  return bufToB64Url(cred.rawId);
+}
+
+async function verifyBiometricLock() {
+  if (!S.cfg?.bioCredId || !window.PublicKeyCredential || !navigator.credentials) return false;
+  const challenge = new Uint8Array(32);
+  window.crypto?.getRandomValues?.(challenge);
+  const assertion = await navigator.credentials.get({
+    publicKey: {
+      challenge,
+      rpId: location.hostname || "localhost",
+      allowCredentials: [{ id: b64UrlToBuf(S.cfg.bioCredId), type: "public-key" }],
+      userVerification: "required",
+      timeout: 60000,
+    },
+  });
+  return Boolean(assertion?.rawId);
+}
+
 function openPinOverlay(flow) {
   pinFlow = flow;
   pinBuffer = "";
@@ -5203,9 +5681,53 @@ function openPinOverlay(flow) {
   const canCancel = flow !== "unlock";
   $("#pinCancelBtn").hidden = !canCancel;
   $("#pinSpacer").hidden = canCancel;
+  if ($("#pinBioBtn")) {
+    $("#pinBioBtn").hidden = !(flow === "unlock" && S.cfg?.bioCredId);
+  }
   updatePinDots();
   $("#pinLock").hidden = false;
 }
+
+onElement("#pinBioBtn", "click", async () => {
+  try {
+    const ok = await verifyBiometricLock();
+    if (ok) {
+      pinUnlocked = true;
+      $("#pinLock").hidden = true;
+      haptic(12);
+    }
+  } catch (err) {
+    $("#pinErr").textContent = "Biometrics unavailable — enter your 4-digit PIN.";
+  }
+});
+
+onElement("#bioToggle", "click", async () => {
+  if (!S.cfg.pinHash) {
+    toast("Set a 4-digit PIN first as fallback 🔒");
+    openPinOverlay("create");
+    return;
+  }
+  if (S.cfg.bioCredId) {
+    S.cfg.bioCredId = "";
+    save();
+    rSet();
+    toast("Biometric unlock disabled");
+    return;
+  }
+  const avail = await isBiometricAvailable();
+  if (!avail) {
+    toast("Fingerprint / Face ID hardware unavailable in this browser");
+    return;
+  }
+  try {
+    S.cfg.bioCredId = await registerBiometricLock();
+    save();
+    rSet();
+    toast("🧬 Biometric / Passkey unlock enabled!");
+  } catch (err) {
+    toast(err.message || "Biometric setup cancelled");
+  }
+});
 
 onElement("#pinCancelBtn", "click", () => {
   pinBuffer = "";
@@ -5279,6 +5801,8 @@ $("#pinPad")?.addEventListener("click", async (ev) => {
 
   if (pinFlow === "disable") {
     S.cfg.pinHash = "";
+    S.cfg.bioCredId = "";
+    S.cfg.autoLock = false;
     pinUnlocked = false;
     save();
     $("#pinLock").hidden = true;
@@ -5447,3 +5971,406 @@ btn.onclick = async () => {
   btn.hidden = true;
 };
 addEventListener("appinstalled", () => (btn.hidden = true));
+
+// ---- Shared Trip / Flat Split Rooms ("Splitwise-Lite") ----
+function groupStorageKey(uidVal) {
+  return `ex.groups.u.${uidVal || "guest"}`;
+}
+
+function loadGroupsData(userId) {
+  try {
+    const raw = localStorage.getItem(groupStorageKey(userId));
+    GROUPS = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(GROUPS)) GROUPS = [];
+  } catch (e) {
+    GROUPS = [];
+  }
+}
+
+function saveGroupsData() {
+  try {
+    localStorage.setItem(groupStorageKey(currentUser?.uid), JSON.stringify(GROUPS));
+  } catch (e) {}
+}
+
+function computeSimplifiedDebts(group) {
+  const members = Array.isArray(group?.members) ? group.members.filter(Boolean) : [];
+  const expenses = Array.isArray(group?.expenses) ? group.expenses : [];
+  if (members.length < 2 || !expenses.length) return [];
+  const paid = {};
+  members.forEach((m) => (paid[m] = 0));
+  let total = 0;
+  expenses.forEach((ex) => {
+    const a = Number(ex.amt) || 0;
+    if (a <= 0) return;
+    const payer = members.includes(ex.paidBy) ? ex.paidBy : members[0];
+    paid[payer] = (paid[payer] || 0) + a;
+    total += a;
+  });
+  const share = total / members.length;
+  const creditors = [];
+  const debtors = [];
+  members.forEach((m) => {
+    const net = Math.round(((paid[m] || 0) - share) * 100) / 100;
+    if (net > 0.01) creditors.push({ name: m, amt: net });
+    else if (net < -0.01) debtors.push({ name: m, amt: -net });
+  });
+  creditors.sort((a, b) => b.amt - a.amt);
+  debtors.sort((a, b) => b.amt - a.amt);
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const give = debtors[i];
+    const take = creditors[j];
+    const amt = Math.round(Math.min(give.amt, take.amt) * 100) / 100;
+    if (amt > 0.01) transfers.push({ from: give.name, to: take.name, amt });
+    give.amt = Math.round((give.amt - amt) * 100) / 100;
+    take.amt = Math.round((take.amt - amt) * 100) / 100;
+    if (give.amt <= 0.01) i++;
+    if (take.amt <= 0.01) j++;
+  }
+  return transfers;
+}
+
+function encodeGroupShare(group) {
+  const compact = {
+    id: group.id,
+    code: group.code || "",
+    name: group.name,
+    members: group.members,
+    expenses: (group.expenses || []).slice(-100),
+  };
+  return btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
+}
+
+function decodeGroupShare(token) {
+  try {
+    let raw = String(token || "").trim();
+    if (!raw) return null;
+    if (raw.includes("group=")) {
+      const u = new URL(raw, location.href);
+      raw = u.searchParams.get("group") || raw;
+    }
+    const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    if (!obj || !obj.name || !Array.isArray(obj.members)) return null;
+    return {
+      id: String(obj.id || uid()),
+      code: String(obj.code || "").slice(0, 24),
+      name: String(obj.name).slice(0, 80),
+      members: obj.members.map((m) => String(m).trim()).filter(Boolean).slice(0, 25),
+      expenses: Array.isArray(obj.expenses) ? obj.expenses : [],
+      ownerUid: currentUser?.uid || "guest",
+      updatedAt: Date.now(),
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function syncGroupToCloud(group) {
+  if (
+    !group ||
+    !currentUser ||
+    (currentUser.provider !== "google" && currentUser.provider !== "firebase")
+  ) {
+    return false;
+  }
+  if (!firestoreDb) firestoreDb = await ensureFirestore();
+  if (!firestoreDb) return false;
+  try {
+    const memberUids = Array.isArray(group.memberUids) && group.memberUids.length
+      ? group.memberUids
+      : [currentUser.uid];
+    if (!memberUids.includes(currentUser.uid)) memberUids.push(currentUser.uid);
+    const payload = {
+      id: String(group.id),
+      name: String(group.name || "Trip").slice(0, 80),
+      code: String(group.code || "").slice(0, 24),
+      members: (group.members || []).slice(0, 25),
+      expenses: (group.expenses || []).slice(-500),
+      ownerUid: String(group.ownerUid || currentUser.uid).slice(0, 128),
+      memberUids: memberUids.slice(0, 25),
+      updatedAt: Date.now(),
+    };
+    await firestoreDb.collection("groups").doc(group.id).set(payload, { merge: true });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function importGroupFromTokenOrId(rawInput, switchToTab = false) {
+  const token = String(rawInput || "").trim();
+  if (!token) return;
+  let g = decodeGroupShare(token);
+  if (!g && firestoreDb && currentUser && (currentUser.provider === "google" || currentUser.provider === "firebase")) {
+    try {
+      const snap = await firestoreDb.collection("groups").doc(token).get();
+      if (snap.exists) g = snap.data();
+    } catch (e) {}
+  }
+  if (!g) {
+    if (!switchToTab) toast("Invalid group invite link or code");
+    else render();
+    return;
+  }
+  const idx = GROUPS.findIndex((x) => x.id === g.id);
+  if (idx >= 0) GROUPS[idx] = g;
+  else GROUPS.unshift(g);
+  saveGroupsData();
+  if (switchToTab) {
+    planTab = "udhar";
+    tab = "bud";
+    S.cfg.lastTab = "bud";
+  }
+  render();
+  openGroupRoom(g.id);
+  toast(`Joined group "${g.name}" ✈️`);
+}
+
+function rGroups() {
+  const ul = $("#groupsList");
+  const empty = $("#groupsEmpty");
+  if (!ul || !empty) return;
+  ul.innerHTML = "";
+  GROUPS.forEach((g) => {
+    const total = (g.expenses || []).reduce((s, e) => s + Number(e.amt || 0), 0);
+    const transfers = computeSimplifiedDebts(g);
+    const li = $d.createElement("li");
+    li.className = "group-card";
+    li.innerHTML = `
+      <div>
+        <div class="t"><b>✈️ ${esc(g.name)}</b> <small class="m">· ${g.members.length} members</small></div>
+        <div class="m">Total: ${money(total)} · ${transfers.length ? `${transfers.length} settlement${transfers.length > 1 ? "s" : ""}` : "All settled ✔"}</div>
+      </div>
+      <span class="m">Open ›</span>
+    `;
+    li.onclick = () => openGroupRoom(g.id);
+    ul.append(li);
+  });
+  empty.hidden = GROUPS.length > 0;
+}
+
+function renderGroupRoom(g) {
+  const total = (g.expenses || []).reduce((s, e) => s + Number(e.amt || 0), 0);
+  $("#grRoomTitle").textContent = `✈️ ${g.name}`;
+  $("#grRoomMeta").textContent = `${g.members.join(", ")} · Total ${money(total)}`;
+
+  const syncBtn = $("#grSyncBtn");
+  if (syncBtn) {
+    syncBtn.hidden = !(
+      currentUser &&
+      (currentUser.provider === "google" || currentUser.provider === "firebase")
+    );
+  }
+
+  const paidSel = $("#gePaidBy");
+  if (paidSel) {
+    const prev = paidSel.value;
+    paidSel.innerHTML = g.members
+      .map((m) => `<option value="${esc(m)}">Paid by: ${esc(m)}</option>`)
+      .join("");
+    if (g.members.includes(prev)) paidSel.value = prev;
+  }
+
+  const transfers = computeSimplifiedDebts(g);
+  const settleBox = $("#grSettlements");
+  if (settleBox) {
+    settleBox.innerHTML = transfers.length
+      ? ""
+      : '<p class="m" style="margin:4px 0">Everyone is settled up! 🎉</p>';
+    transfers.forEach((tr) => {
+      const row = $d.createElement("div");
+      row.className = "settle-item";
+      row.innerHTML = `<span><b>${esc(tr.from)}</b> → <b>${esc(tr.to)}</b>: <b>${money(tr.amt)}</b></span><button type="button">+ Udhar</button>`;
+      row.querySelector("button").onclick = () => {
+        (S.udhar ||= []).push({
+          id: uid(),
+          type: tr.from.toLowerCase() === "you" ? "pay" : "rec",
+          person: tr.from.toLowerCase() === "you" ? tr.to : tr.from,
+          amt: tr.amt,
+          date: ymd(new Date()),
+          note: `${g.name} group split`,
+          settled: false,
+        });
+        save();
+        render();
+        toast(`Added ${money(tr.amt)} to Udhar Ledger 🤝`);
+      };
+      settleBox.append(row);
+    });
+  }
+
+  const waBtn = $("#grWaBtn");
+  if (waBtn) {
+    const summaryLines = [
+      `✈️ *${g.name}* Split Summary (Total: ${money(total)})`,
+      ...(transfers.length
+        ? transfers.map((tr) => `• ${tr.from} → ${tr.to}: ${money(tr.amt)}`)
+        : ["• All settled! 🎉"]),
+    ];
+    waBtn.href = `https://wa.me/?text=${encodeURIComponent(summaryLines.join("\n"))}`;
+  }
+
+  const expUl = $("#grExpList");
+  if (expUl) {
+    expUl.innerHTML = "";
+    const exps = [...(g.expenses || [])].reverse();
+    if (!exps.length) {
+      expUl.innerHTML = '<li class="empty">No expenses in this group yet.</li>';
+    } else {
+      exps.forEach((ex) => {
+        const li = $d.createElement("li");
+        li.innerHTML = `
+          <div class="b">
+            <div class="t">${esc(ex.desc)}</div>
+            <div class="m">Paid by ${esc(ex.paidBy)} · ${esc(fmtDay(ex.date))}</div>
+          </div>
+          <div class="r" style="display:flex;align-items:center;gap:8px">
+            <b>${money(ex.amt)}</b>
+            <button type="button" class="danger" style="min-height:30px;padding:2px 8px">🗑</button>
+          </div>
+        `;
+        li.querySelector("button").onclick = () => {
+          g.expenses = (g.expenses || []).filter((x) => x.id !== ex.id);
+          g.updatedAt = Date.now();
+          saveGroupsData();
+          syncGroupToCloud(g);
+          renderGroupRoom(g);
+          rGroups();
+        };
+        expUl.append(li);
+      });
+    }
+  }
+}
+
+function openGroupRoom(groupId) {
+  const g = GROUPS.find((x) => x.id === groupId);
+  if (!g) return;
+  activeGroupId = g.id;
+  $("#dGroupCreate").hidden = true;
+  $("#dGroupRoom").hidden = false;
+  $("#geDesc").value = "";
+  $("#geAmt").value = "";
+  renderGroupRoom(g);
+  if (!$("#dGroup").open) {
+    $("#dGroup").returnValue = "";
+    $("#dGroup").showModal();
+  }
+}
+
+onElement("#addGroupBtn", "click", () => {
+  activeGroupId = "";
+  $("#dGroupCreate").hidden = false;
+  $("#dGroupRoom").hidden = true;
+  $("#grName").value = "";
+  $("#grMembers").value = "You, Friend 1, Friend 2";
+  $("#dGroup").returnValue = "";
+  $("#dGroup").showModal();
+});
+
+onElement("#joinGroupBtn", "click", () => {
+  const box = $("#groupJoinBox");
+  if (!box) return;
+  box.hidden = !box.hidden;
+  if (!box.hidden) $("#groupJoinInput")?.focus();
+});
+
+onElement("#groupJoinGo", "click", () => {
+  const raw = $("#groupJoinInput")?.value.trim();
+  if (!raw) return toast("Paste an invite link or code");
+  $("#groupJoinBox").hidden = true;
+  $("#groupJoinInput").value = "";
+  importGroupFromTokenOrId(raw, false);
+});
+
+onElement("#grCreateSaveBtn", "click", () => {
+  const name = $("#grName")?.value.trim();
+  const members = [...new Set(
+    ($("#grMembers")?.value || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  )].slice(0, 25);
+  if (!name || members.length < 2) {
+    toast("Enter group name & at least 2 members");
+    return;
+  }
+  const g = {
+    id: "grp_" + uid(),
+    code: Math.random().toString(36).slice(2, 8).toUpperCase(),
+    name: name.slice(0, 80),
+    members,
+    expenses: [],
+    ownerUid: currentUser?.uid || "guest",
+    memberUids: [currentUser?.uid || "guest"],
+    updatedAt: Date.now(),
+  };
+  GROUPS.unshift(g);
+  saveGroupsData();
+  syncGroupToCloud(g);
+  rGroups();
+  openGroupRoom(g.id);
+  toast(`Created group "${g.name}" ✈️`);
+});
+
+onElement("#geAddExpBtn", "click", () => {
+  const g = GROUPS.find((x) => x.id === activeGroupId);
+  if (!g) return;
+  const desc = $("#geDesc")?.value.trim();
+  const amt = parseAmount($("#geAmt")?.value);
+  const paidBy = $("#gePaidBy")?.value || g.members[0];
+  if (!desc || !Number.isFinite(amt) || amt <= 0) {
+    toast("Enter expense description and valid amount");
+    return;
+  }
+  (g.expenses ||= []).push({
+    id: uid(),
+    desc: desc.slice(0, 100),
+    amt,
+    paidBy,
+    date: ymd(new Date()),
+    ts: Date.now(),
+  });
+  g.updatedAt = Date.now();
+  saveGroupsData();
+  syncGroupToCloud(g);
+  $("#geDesc").value = "";
+  $("#geAmt").value = "";
+  renderGroupRoom(g);
+  rGroups();
+  toast(`Added ${money(amt)} split ✔`);
+});
+
+onElement("#grShareLinkBtn", "click", async () => {
+  const g = GROUPS.find((x) => x.id === activeGroupId);
+  if (!g) return;
+  const url = `${location.origin}${location.pathname}?group=${encodeURIComponent(encodeGroupShare(g))}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Invite link copied! 🔗 Share with friends");
+  } catch (e) {
+    prompt("Copy invite link:", url);
+  }
+});
+
+onElement("#grSyncBtn", "click", async () => {
+  const g = GROUPS.find((x) => x.id === activeGroupId);
+  if (!g) return;
+  const ok = await syncGroupToCloud(g);
+  toast(ok ? "☁️ Group synced to Firestore!" : "Could not sync group to cloud");
+});
+
+onElement("#grDelBtn", "click", () => {
+  const g = GROUPS.find((x) => x.id === activeGroupId);
+  if (!g) return;
+  if (!confirm(`Delete group "${g.name}"?`)) return;
+  GROUPS = GROUPS.filter((x) => x.id !== g.id);
+  saveGroupsData();
+  activeGroupId = "";
+  $("#dGroup").close();
+  rGroups();
+  toast(`Deleted "${g.name}"`);
+});

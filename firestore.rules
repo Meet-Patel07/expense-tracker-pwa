@@ -27,6 +27,9 @@ service cloud.firestore {
     //       - lang: string (optional, <= 16 chars)
     //       - pdfScope: string (optional, <= 16 chars)
     //       - autoLock: bool (optional)
+    //       - wallets: list (optional, <= 30 items)
+    //       - budgetRollover: bool (optional)
+    //       - bioCredId: string (optional, <= 512 chars)
     //   - Legacy v1 fallback fields (allowed ONLY when schemaVersion is absent or 1):
     //       - cats: list (optional, <= 200 items)
     //       - tx: list (optional, <= 5000 items)
@@ -51,10 +54,10 @@ service cloud.firestore {
     //   - type: string (required, 'exp', 'inc', or 'xfer')
     //   - amt: number (required, > 0)
     //   - date: string (required, length 10, YYYY-MM-DD)
-    //   - wallet: string (required, 'upi', 'cash', or 'card')
+    //   - wallet: string (required, 1..40 chars)
     //   - ts: number (optional, >= 0)
     //   - cat: string (optional, <= 64 chars)
-    //   - toWallet: string (optional, in ['', 'upi', 'cash', 'card'])
+    //   - toWallet: string (optional, 0..40 chars)
     //   - note: string (optional, <= 300 chars)
     //   - rep: string (optional, in ['', 'daily', 'weekly', 'monthly', 'yearly'])
     //   - repPaused: bool (optional)
@@ -87,8 +90,20 @@ service cloud.firestore {
     //   - note: string (optional, <= 300 chars)
     //   - settled: bool (optional)
     //   - settledAt: number (optional, >= 0)
-    //   - settledWallet: string (optional, in ['', 'upi', 'cash', 'card'])
+    //   - settledWallet: string (optional, 0..40 chars)
     //   - settledTxId: string (optional, <= 128 chars)
+    //   - updatedAt: number (optional, >= 0)
+    //
+    // Collection: groups
+    // Document ID: {groupId}
+    // Fields:
+    //   - id: string (required, immutable, == groupId, 1..128 chars)
+    //   - name: string (required, 1..80 chars)
+    //   - code: string (optional, 0..24 chars)
+    //   - members: list (required, <= 25 items)
+    //   - expenses: list (required, <= 500 items)
+    //   - ownerUid: string (required, immutable, 1..128 chars)
+    //   - memberUids: list (optional, <= 25 items; must include creator on create)
     //   - updatedAt: number (optional, >= 0)
     //
     // ===============================================================
@@ -100,6 +115,11 @@ service cloud.firestore {
     // Check if the request is authenticated
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    // Alias for signed-in check
+    function isSignedIn() {
+      return isAuthenticated();
     }
 
     // Check if the authenticated user owns the path's userId
@@ -176,7 +196,8 @@ service cloud.firestore {
         cfg.keys().hasOnly([
           'theme', 'accent', 'cur', 'budget', 'lastTab', 'noSpendDays',
           'privacy', 'reminder9pm', 'presets', 'walletOpening',
-          'pinHash', 'lang', 'pdfScope', 'autoLock'
+          'pinHash', 'lang', 'pdfScope', 'autoLock',
+          'wallets', 'budgetRollover', 'bioCredId'
         ]) &&
         isValidOptionalString(cfg, 'theme', 0, 16) &&
         isValidOptionalString(cfg, 'accent', 0, 16) &&
@@ -191,7 +212,10 @@ service cloud.firestore {
         isValidOptionalString(cfg, 'pinHash', 0, 128) &&
         isValidOptionalString(cfg, 'lang', 0, 16) &&
         isValidOptionalString(cfg, 'pdfScope', 0, 16) &&
-        (!('autoLock' in cfg) || cfg.autoLock is bool);
+        (!('autoLock' in cfg) || cfg.autoLock is bool) &&
+        (!('wallets' in cfg) || isValidList(cfg.wallets, 30)) &&
+        (!('budgetRollover' in cfg) || cfg.budgetRollover is bool) &&
+        isValidOptionalString(cfg, 'bioCredId', 0, 512);
     }
 
     // ===============================================================
@@ -249,10 +273,10 @@ service cloud.firestore {
         data.type is string && data.type in ['exp', 'inc', 'xfer'] &&
         data.amt is number && data.amt > 0 &&
         isValidYmdDate(data.date) &&
-        data.wallet is string && data.wallet in ['upi', 'cash', 'card'] &&
+        validStringLength(data.wallet, 1, 40) &&
         isValidOptionalNonNegNumber(data, 'ts') &&
         isValidOptionalString(data, 'cat', 0, 64) &&
-        (!('toWallet' in data) || (data.toWallet is string && data.toWallet in ['', 'upi', 'cash', 'card'])) &&
+        isValidOptionalString(data, 'toWallet', 0, 40) &&
         isValidOptionalString(data, 'note', 0, 300) &&
         (!('rep' in data) || (data.rep is string && data.rep in ['', 'daily', 'weekly', 'monthly', 'yearly'])) &&
         (!('repPaused' in data) || data.repPaused is bool) &&
@@ -294,8 +318,24 @@ service cloud.firestore {
         isValidOptionalString(data, 'note', 0, 300) &&
         (!('settled' in data) || data.settled is bool) &&
         isValidOptionalNonNegNumber(data, 'settledAt') &&
-        (!('settledWallet' in data) || (data.settledWallet is string && data.settledWallet in ['', 'upi', 'cash', 'card'])) &&
+        isValidOptionalString(data, 'settledWallet', 0, 40) &&
         isValidOptionalString(data, 'settledTxId', 0, 128) &&
+        isValidOptionalNonNegNumber(data, 'updatedAt');
+    }
+
+    function isValidGroup(data, groupId) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'code', 'members', 'expenses', 'ownerUid', 'memberUids', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'name', 'members', 'expenses', 'ownerUid']) &&
+        validStringLength(data.id, 1, 128) &&
+        data.id == groupId &&
+        validStringLength(data.name, 1, 80) &&
+        isValidOptionalString(data, 'code', 0, 24) &&
+        isValidList(data.members, 25) &&
+        isValidList(data.expenses, 500) &&
+        validStringLength(data.ownerUid, 1, 128) &&
+        (!('memberUids' in data) || isValidList(data.memberUids, 25)) &&
         isValidOptionalNonNegNumber(data, 'updatedAt');
     }
 
@@ -350,6 +390,30 @@ service cloud.firestore {
           areImmutableFieldsUnchanged(['id']) &&
           isValidUdhar(request.resource.data, udharId);
       }
+    }
+
+    // Shared Trip / Roommate Split Rooms
+    match /groups/{groupId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid ||
+         ('memberUids' in resource.data && request.auth.uid in resource.data.memberUids));
+      allow create: if isSignedIn() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        'memberUids' in request.resource.data &&
+        request.resource.data.memberUids is list &&
+        request.auth.uid in request.resource.data.memberUids &&
+        isValidGroup(request.resource.data, groupId);
+      allow update: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid ||
+         ('memberUids' in resource.data && request.auth.uid in resource.data.memberUids) ||
+         !('memberUids' in request.resource.data) ||
+         (request.resource.data.memberUids is list && request.auth.uid in request.resource.data.memberUids)) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        areImmutableFieldsUnchanged(['id', 'ownerUid']) &&
+        isValidGroup(request.resource.data, groupId);
+      allow delete: if isSignedIn() &&
+        resource.data.ownerUid == request.auth.uid;
     }
 
     // Default deny all other paths
