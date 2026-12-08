@@ -46,6 +46,118 @@ let draftReceipt = "";
 let settlingUdharId = "";
 let pendingCsvRows = [];
 let hiddenAt = 0;
+const ACCENTS = [
+  { id: "indigo", a: "#6366f1", a2: "#8b5cf6", label: "Indigo" },
+  { id: "emerald", a: "#10b981", a2: "#059669", label: "Emerald" },
+  { id: "rose", a: "#ec4899", a2: "#f43f5e", label: "Rose" },
+  { id: "amber", a: "#f59e0b", a2: "#ea580c", label: "Amber" },
+  { id: "cyan", a: "#06b6d4", a2: "#2563eb", label: "Cyan" },
+];
+const RECEIPT_DB = "ex.receipts.v1";
+const RECEIPT_STORE = "receipts";
+let receiptDbPromise = null;
+
+function openReceiptDb() {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  if (receiptDbPromise) return receiptDbPromise;
+  receiptDbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(RECEIPT_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(RECEIPT_STORE)) {
+          db.createObjectStore(RECEIPT_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (e) {
+      resolve(null);
+    }
+  });
+  return receiptDbPromise;
+}
+
+async function saveReceiptBlob(id, dataUrl) {
+  if (!id || !dataUrl) return;
+  const db = await openReceiptDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(RECEIPT_STORE, "readwrite");
+      tx.objectStore(RECEIPT_STORE).put(dataUrl, id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+async function getReceiptBlob(id) {
+  if (!id) return "";
+  const db = await openReceiptDb();
+  if (!db) return "";
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(RECEIPT_STORE, "readonly");
+      const req = tx.objectStore(RECEIPT_STORE).get(id);
+      req.onsuccess = () => resolve(req.result || "");
+      req.onerror = () => resolve("");
+    } catch (e) {
+      resolve("");
+    }
+  });
+}
+
+async function deleteReceiptBlob(id) {
+  if (!id) return;
+  const db = await openReceiptDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(RECEIPT_STORE, "readwrite");
+      tx.objectStore(RECEIPT_STORE).delete(id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+async function clearAllReceiptBlobs() {
+  const db = await openReceiptDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(RECEIPT_STORE, "readwrite");
+      tx.objectStore(RECEIPT_STORE).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+async function migrateInlineReceipts() {
+  const inline = (S.tx || []).filter((t) => t.id && t.receipt);
+  if (!inline.length) return;
+  const db = await openReceiptDb();
+  if (!db) return;
+  let moved = false;
+  for (const t of inline) {
+    const ok = await saveReceiptBlob(t.id, t.receipt);
+    if (ok) {
+      t.hasReceipt = true;
+      t.receipt = "";
+      moved = true;
+    }
+  }
+  if (moved) save(true);
+}
+
 let firestoreUnsubs = [];
 let firestorePersistenceTried = false;
 let cloudShadow = null;
@@ -65,6 +177,7 @@ function ensureDefaultState() {
   S.cfg = Object.assign(
     {
       theme: "auto",
+      accent: "indigo",
       cur: "₹",
       budget: 0,
       lastTab: "home",
@@ -151,6 +264,7 @@ function loadUserData(userId) {
   selectedHeatmapDay = null;
   selectedRepCat = null;
   save(!repaired);
+  migrateInlineReceipts();
 }
 
 let tab = "home",
@@ -331,7 +445,7 @@ function runRec() {
   const t0 = ymd(new Date());
   let ch = false;
   S.tx
-    .filter((t) => t.rep && t.nxt)
+    .filter((t) => t.rep && t.nxt && !t.repPaused)
     .forEach((t) => {
       let g = 0;
       while (t.nxt <= t0 && g++ < 60) {
@@ -417,7 +531,7 @@ function trow(t, i, selectable = false) {
             : `${esc(c.name)} · ${esc(w.icon)} ${esc(w.label)}`
         } · ${esc(formatTransactionDateTime(t))}
         ${t.rep ? ` · 🔁 ${esc(t.rep)}` : ""}${
-          t.receipt
+          t.hasReceipt || t.receipt
             ? ` <button type="button" class="receipt-badge" title="View receipt">📎 Receipt</button>`
             : ""
         }
@@ -478,6 +592,7 @@ function trow(t, i, selectable = false) {
         blockClick = true;
         const sn = snap();
         S.tx = S.tx.filter((x) => x.id !== t.id);
+        deleteReceiptBlob(t.id);
         save();
         haptic(14);
         render();
@@ -515,11 +630,13 @@ function trow(t, i, selectable = false) {
   });
 
   const recBadge = li.querySelector(".receipt-badge");
-  if (recBadge && t.receipt) {
-    recBadge.onclick = (ev) => {
+  if (recBadge && (t.hasReceipt || t.receipt)) {
+    recBadge.onclick = async (ev) => {
       ev.stopPropagation();
       if (selectable) return;
-      openReceiptPreview(t.receipt);
+      const url = t.receipt || (await getReceiptBlob(t.id));
+      if (url) openReceiptPreview(url);
+      else toast("Receipt photo unavailable offline on this device");
     };
   }
 
@@ -880,7 +997,7 @@ function renderUpcomingBills() {
   const limitStr = ymd(limit);
 
   const upcoming = S.tx
-    .filter((t) => t.rep && t.nxt && t.nxt >= todayStr && t.nxt <= limitStr)
+    .filter((t) => t.rep && t.nxt && !t.repPaused && t.nxt >= todayStr && t.nxt <= limitStr)
     .sort((a, b) => a.nxt.localeCompare(b.nxt));
 
   if (!upcoming.length) {
@@ -895,9 +1012,15 @@ function renderUpcomingBills() {
       const c = cat(t.cat);
       const diff = Math.round((dt(t.nxt) - dt(todayStr)) / 86400000);
       const when = diff === 0 ? "today" : diff === 1 ? "tomorrow" : `in ${diff}d`;
-      return `<div class="upcoming-pill"><span>🔔</span><span><b>${esc(t.note || c.name)}</b> ${money(t.amt)} · ${when}</span></div>`;
+      return `<button type="button" class="upcoming-pill"><span>🔔</span><span><b>${esc(t.note || c.name)}</b> ${money(t.amt)} · ${when}</span></button>`;
     })
     .join("");
+  box.querySelectorAll(".upcoming-pill").forEach((pill) => {
+    pill.onclick = () => {
+      planTab = "subs";
+      setTab("bud");
+    };
+  });
 }
 
 function logQuickPreset(preset) {
@@ -1307,6 +1430,7 @@ function rBud() {
   $("#p-budgets").hidden = planTab !== "budgets";
   $("#p-goals").hidden = planTab !== "goals";
   $("#p-udhar").hidden = planTab !== "udhar";
+  if ($("#p-subs")) $("#p-subs").hidden = planTab !== "subs";
 
   if (planTab === "goals") {
     rGoals();
@@ -1314,6 +1438,10 @@ function rBud() {
   }
   if (planTab === "udhar") {
     rUdhar();
+    return;
+  }
+  if (planTab === "subs") {
+    rSubs();
     return;
   }
 
@@ -1658,6 +1786,153 @@ function renderTagBreakdown(l) {
   });
 }
 
+function monthlyEquivalent(t) {
+  const amt = Number(t.amt) || 0;
+  if (t.rep === "daily") return amt * 30;
+  if (t.rep === "weekly") return amt * 4.33;
+  if (t.rep === "yearly") return amt / 12;
+  return amt;
+}
+
+function rSubs() {
+  const list = S.tx
+    .filter((t) => t.rep && t.nxt)
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.repPaused)) - Number(Boolean(b.repPaused)) ||
+        a.nxt.localeCompare(b.nxt),
+    );
+  const todayStr = ymd(new Date());
+  const limit = new Date();
+  limit.setDate(limit.getDate() + 7);
+  const limitStr = ymd(limit);
+
+  let monthlyFixed = 0;
+  let activeCount = 0;
+  let due7Count = 0;
+  list.forEach((t) => {
+    if (t.repPaused) return;
+    activeCount++;
+    if (t.type === "exp") monthlyFixed += monthlyEquivalent(t);
+    if (t.nxt <= limitStr) due7Count++;
+  });
+
+  $("#subMonthly").textContent = money(monthlyFixed);
+  $("#subActive").textContent = String(activeCount);
+  $("#subDue7").textContent = String(due7Count);
+
+  const ul = $("#subsList");
+  ul.innerHTML = "";
+  list.forEach((t, i) => {
+    const c = cat(t.cat);
+    const w = walletInfo(t.wallet);
+    const diff = Math.round((dt(t.nxt) - dt(todayStr)) / 86400000);
+    const dueLabel = t.repPaused
+      ? "⏸ Paused"
+      : diff < 0
+        ? "Due"
+        : diff === 0
+          ? "Due today"
+          : diff === 1
+            ? "Due tomorrow"
+            : `Next: ${fmtDay(t.nxt)}`;
+    const li = $d.createElement("li");
+    li.className = "sub-card" + (t.repPaused ? " paused" : "");
+    li.style.setProperty("--i", Math.min(i, 8));
+    li.innerHTML = `
+      <div class="sub-top">
+        <div class="ic" style="background:${col(c.color)}22">${esc(c.icon)}</div>
+        <div class="b">
+          <div class="t">${esc(t.note || c.name)}</div>
+          <div class="m">🔁 ${esc(t.rep)} · ${esc(dueLabel)} · ${esc(w.icon)} ${esc(w.label)}</div>
+        </div>
+        <div class="r">
+          <b class="${t.type === "inc" ? "pos" : ""}">${t.type === "inc" ? "+" : "−"}${money(t.amt)}</b>
+        </div>
+      </div>
+      <div class="sub-actions">
+        ${!t.repPaused ? `<button type="button" class="pri" data-spay="1">✔ Pay Now</button>` : ""}
+        <button type="button" data-spause="1">${t.repPaused ? "▶ Resume" : "⏸ Pause"}</button>
+        <button type="button" data-sedit="1" style="margin-left:auto">Edit</button>
+      </div>
+    `;
+    const payBtn = li.querySelector("button[data-spay]");
+    if (payBtn) {
+      payBtn.onclick = () => {
+        const sn = snap();
+        S.tx.push({
+          id: uid(),
+          ts: Date.now(),
+          type: t.type,
+          amt: t.amt,
+          cat: t.cat,
+          wallet: t.wallet || "upi",
+          date: todayStr,
+          note: t.note || c.name,
+          rep: "",
+          nxt: "",
+        });
+        t.nxt = advanceRecDate(t.nxt, t.rep, t.rday);
+        if (t.type === "exp") clearNoSpendForDate(todayStr);
+        save();
+        haptic(12);
+        render();
+        toast(`Paid ${t.note || c.name} ✔`, sn);
+      };
+    }
+    li.querySelector("button[data-spause]").onclick = () => {
+      const sn = snap();
+      t.repPaused = !t.repPaused;
+      save();
+      haptic(8);
+      render();
+      toast(t.repPaused ? `Paused ${t.note || c.name}` : `Resumed ${t.note || c.name}`, sn);
+    };
+    li.querySelector("button[data-sedit]").onclick = () => editX(t.id);
+    ul.append(li);
+  });
+
+  $("#subsEmpty").hidden = list.length > 0;
+}
+
+function renderYearOverview(year) {
+  const numEl = $("#repYearNum");
+  const box = $("#repYear");
+  if (numEl) numEl.textContent = String(year);
+  if (!box) return;
+  const prefix = `${year}-`;
+  const yearTx = S.tx.filter((t) => t.date.startsWith(prefix));
+  if (!yearTx.length) {
+    box.innerHTML = `<p class="empty">No entries recorded in ${year} yet.</p>`;
+    return;
+  }
+  const yInc = sumT(yearTx, "inc");
+  const yExp = sumT(yearTx, "exp");
+  const ySaved = yInc - yExp;
+  const rate = yInc > 0 ? Math.round((ySaved / yInc) * 100) : 0;
+  const byMo = {};
+  yearTx
+    .filter((t) => t.type === "exp")
+    .forEach((t) => {
+      const mKey = t.date.slice(0, 7);
+      byMo[mKey] = (byMo[mKey] || 0) + t.amt;
+    });
+  const topMo = Object.entries(byMo).sort((a, b) => b[1] - a[1])[0];
+  const topMoLabel = topMo
+    ? `${new Date(topMo[0] + "-01T00:00:00").toLocaleDateString(undefined, { month: "short" })} (${money(topMo[1])})`
+    : "—";
+
+  box.innerHTML = `
+    <div class="year-grid">
+      <div class="health-metric"><small>Year Income</small><b class="pos">${money(yInc)}</b></div>
+      <div class="health-metric"><small>Year Spent</small><b>${money(yExp)}</b></div>
+      <div class="health-metric"><small>Net Saved</small><b class="${ySaved >= 0 ? "pos" : "danger-txt"}">${money(ySaved)}</b></div>
+      <div class="health-metric"><small>${yInc > 0 ? "Savings Rate" : "Peak Month"}</small><b>${yInc > 0 ? `${rate}%` : esc(topMoLabel)}</b></div>
+    </div>
+    <p class="health-tip">📅 ${yearTx.length} total transactions in ${year}${yInc > 0 && topMo ? ` · Highest spend: ${esc(topMoLabel)}` : ""}</p>
+  `;
+}
+
 function rRep() {
   const l = month(),
     E = sumT(l, "exp"),
@@ -1710,13 +1985,25 @@ function rRep() {
       ")"
     : "var(--line)";
   $("#dnL").innerHTML = rows.length
-    ? rows
-        .map(([id, v]) => {
-          const c = cat(id);
-          const sel = selectedRepCat === id ? " sel" : "";
-          return `<div class="bt dn-row${sel}" data-cid="${esc(id)}" style="margin:4px 0"><i class="dot" style="background:${col(c.color)}"></i><span>${esc(c.icon)} ${esc(c.name)}</span><small>${Math.round((v / E) * 100)}%</small><b>${money(v)}</b></div>`;
-        })
-        .join("")
+    ? (() => {
+        const prevKey = ymd(new Date(y, mo - 1, 1)).slice(0, 7);
+        const prevCat = byCat(S.tx.filter((t) => t.date.startsWith(prevKey)));
+        return rows
+          .map(([id, v]) => {
+            const c = cat(id);
+            const sel = selectedRepCat === id ? " sel" : "";
+            const pv = prevCat[id] || 0;
+            let momHtml = "";
+            if (pv > 0) {
+              const diff = Math.round(((v - pv) / pv) * 100);
+              if (diff !== 0) {
+                momHtml = `<span class="mom-pill ${diff > 0 ? "up" : "down"}">${diff > 0 ? "+" : ""}${diff}%</span>`;
+              }
+            }
+            return `<div class="bt dn-row${sel}" data-cid="${esc(id)}" style="margin:4px 0"><i class="dot" style="background:${col(c.color)}"></i><span>${esc(c.icon)} ${esc(c.name)}${momHtml}</span><small>${Math.round((v / E) * 100)}%</small><b>${money(v)}</b></div>`;
+          })
+          .join("");
+      })()
     : '<p class="empty">No category spending this month.</p>';
 
   $("#dnL").querySelectorAll(".dn-row").forEach((el) => {
@@ -1935,6 +2222,7 @@ function rRep() {
         `<div class="c"><div class="bw pair"><div class="bar" style="height:${(a[1] / tm) * 100}%;background:#10b981;--i:${i}"></div><div class="bar" style="height:${(a[2] / tm) * 100}%;--i:${i}"></div></div><small>${a[0]}</small></div>`,
     ).join("") +
     "</div>";
+  renderYearOverview(y);
 }
 function applyPrivacy() {
   const on = Boolean(S.cfg?.privacy);
@@ -1987,77 +2275,236 @@ const I18N = {
   en: {
     tabs: { home: "Home", tx: "Activity", bud: "Plan", rep: "Reports", set: "Settings" },
     nav: { home: "Home", tx: "Activity", bud: "Plan", rep: "Reports", set: "Settings" },
+    planTabs: { budgets: "🎯 Budgets", goals: "💎 Goals", udhar: "🤝 Udhar", subs: "🔁 Subs" },
     exp: "Expense",
     inc: "Income",
     xfer: "⇄ Transfer",
     balLabel: "Balance this month",
+    heroIncome: "▼ Income",
+    heroSpent: "▲ Spent",
+    magicPh: "Quick add (e.g. chai 20 upi)",
+    addBtn: "Add",
     quickLog: "⚡ Quick log",
     todaySpent: "Today spent",
     safeDay: "Safe / day",
     avgDay: "Avg / day",
+    filtersBtn: "🔍 Filters",
+    emptyFilter: "No transactions match these filters.",
     topSpending: "Top spending",
     recent: "Recent",
     emptyHome: "No transactions yet. Tap ＋ to add your first one.",
+    searchPh: "Search...",
+    selectAll: "Select all",
+    delBtn: "🗑 Delete",
+    advFilters: "⚙️ Advanced filters",
     emptyTx: "No transactions found.",
+    monthlyBudget: "Monthly budget",
+    filterCats: "Filter categories",
     catBudgets: "Category budgets",
+    addCatBtn: "+ Add Category",
     incCats: "Income categories",
     savGoals: "Savings Goals",
+    newGoalBtn: "+ New Goal",
+    emptyGoals: "No savings goals yet. Create one for a trip, gadget, or emergency fund!",
+    uToRec: "To Receive",
+    uToPay: "To Pay",
+    uNetLbl: "Net Udhar",
     udharLedger: "Udhar & Split Ledger",
+    addUdharBtn: "+ Add Udhar",
+    emptyUdhar: "No pending udhar or splits. All settled! 🎉",
+    subMonthlyLbl: "Monthly fixed",
+    subActiveLbl: "Active bills",
+    subDue7Lbl: "Due in 7d",
+    subsHub: "Subscriptions & Bills",
+    addSubBtn: "+ Add Bill / Sub",
+    emptySubs: "No recurring bills or subscriptions yet. Add Rent, WiFi, Netflix, or SIPs!",
+    statSpent: "Spent",
+    statSaved: "Saved",
     spendByCat: "Spending by category",
+    heatmapTitle: "Monthly spend heatmap",
+    dailySpendTitle: "Daily spending",
     byWallet: "By wallet",
     topSpends: "Top spends",
     tripTags: "Trip & event tags",
     last6Mo: "Last 6 months",
+    yearSummary: "Yearly overview",
+    setCur: "Currency symbol",
+    setLang: "Language",
+    setAccent: "Theme accent color",
+    setWalletBal: "Wallet opening balances",
+    setBalancesBtn: "Set Balances",
+    setPin: "App 4-digit PIN lock",
+    setAutoLock: "Auto-lock on tab return",
+    setRem: "Daily 9 PM check-in reminder",
+    setPdfScope: "PDF export scope",
+    btnShare: "📤 Share Summary",
+    btnExpCsv: "📊 Export CSV",
+    btnImpCsv: "📥 Import CSV",
+    btnExpPdf: "⬇ Export PDF",
+    btnBackup: "⬆ Backup",
+    btnRestore: "⬇ Restore",
+    btnDelAll: "🗑 Delete all transactions",
+    deviceNote: "All data is stored only on this device. Export a backup now and then.",
+    receiptLbl: "📎 Receipt photo",
+    saveBtn: "Save",
+    cancelBtn: "Cancel",
+    deleteBtn: "Delete",
   },
   hinglish: {
     tabs: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
     nav: { home: "Home", tx: "Hisab", bud: "Plan", rep: "Reports", set: "Settings" },
+    planTabs: { budgets: "🎯 Budgets", goals: "💎 Goals", udhar: "🤝 Udhar", subs: "🔁 Bills" },
     exp: "Kharch",
     inc: "Aamdani",
     xfer: "⇄ Transfer",
     balLabel: "Is mahine ka balance",
+    heroIncome: "▼ Aamdani",
+    heroSpent: "▲ Kharch",
+    magicPh: "Jaldi add (jaise chai 20 upi)",
+    addBtn: "Add",
     quickLog: "⚡ Jaldi add",
     todaySpent: "Aaj spent",
     safeDay: "Safe / day",
     avgDay: "Avg / day",
+    filtersBtn: "🔍 Filters",
+    emptyFilter: "Is filter mein koi entry nahi mili.",
     topSpending: "Sabse zyada kharch",
     recent: "Haal hi ke hisab",
     emptyHome: "Abhi koi entry nahi hai. ＋ dabakar shuru karo.",
+    searchPh: "Khojo...",
+    selectAll: "Sab select",
+    delBtn: "🗑 Mitao",
+    advFilters: "⚙️ Advanced filters",
     emptyTx: "Koi transaction nahi mila.",
+    monthlyBudget: "Mahine ka budget",
+    filterCats: "Categories filter karo",
     catBudgets: "Category budget",
+    addCatBtn: "+ Nayi Category",
     incCats: "Aamdani categories",
     savGoals: "Bachat Goals",
+    newGoalBtn: "+ Naya Goal",
+    emptyGoals: "Abhi koi bachat goal nahi hai. Trip ya emergency fund banao!",
+    uToRec: "Lena Hai",
+    uToPay: "Dena Hai",
+    uNetLbl: "Net Udhar",
     udharLedger: "Udhar aur Split Khata",
+    addUdharBtn: "+ Udhar Jodo",
+    emptyUdhar: "Koi pending udhar nahi hai. Sab hisab barabar! 🎉",
+    subMonthlyLbl: "Mahine ke bills",
+    subActiveLbl: "Active bills",
+    subDue7Lbl: "Agle 7 din",
+    subsHub: "Subscriptions aur Bills",
+    addSubBtn: "+ Naya Bill / Sub",
+    emptySubs: "Abhi koi recurring bill ya subscription nahi hai!",
+    statSpent: "Kharch",
+    statSaved: "Bachat",
     spendByCat: "Category ke hisab se kharch",
+    heatmapTitle: "Mahine ka heatmap",
+    dailySpendTitle: "Rozana kharch",
     byWallet: "Wallet ke hisab se",
     topSpends: "Top kharche",
     tripTags: "Trip aur event #tags",
     last6Mo: "Pichle 6 mahine",
+    yearSummary: "Saal ka hisab",
+    setCur: "Currency symbol",
+    setLang: "Bhasha (Language)",
+    setAccent: "Theme color",
+    setWalletBal: "Wallet shuruati balance",
+    setBalancesBtn: "Balance Set",
+    setPin: "4-digit PIN lock",
+    setAutoLock: "Tab change par Auto-lock",
+    setRem: "Raat 9 PM reminder",
+    setPdfScope: "PDF export range",
+    btnShare: "📤 Summary Share",
+    btnExpCsv: "📊 CSV Export",
+    btnImpCsv: "📥 CSV Import",
+    btnExpPdf: "⬇ PDF Export",
+    btnBackup: "⬆ Backup",
+    btnRestore: "⬇ Restore",
+    btnDelAll: "🗑 Saare hisab delete karo",
+    deviceNote: "Aapka data phone par safe rehta hai. Kabhi-kabhi backup lete raho.",
+    receiptLbl: "📎 Bill photo",
+    saveBtn: "Save",
+    cancelBtn: "Cancel",
+    deleteBtn: "Delete",
   },
   gu: {
     tabs: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
     nav: { home: "હોમ", tx: "હિસાબ", bud: "પ્લાન", rep: "રિપોર્ટ", set: "સેટિંગ્સ" },
+    planTabs: { budgets: "🎯 બજેટ", goals: "💎 ગોલ્સ", udhar: "🤝 ઉધાર", subs: "🔁 બિલ" },
     exp: "ખર્ચ",
     inc: "આવક",
     xfer: "⇄ ટ્રાન્સફર",
     balLabel: "આ મહિનાનું બેલેન્સ",
+    heroIncome: "▼ આવક",
+    heroSpent: "▲ ખર્ચ",
+    magicPh: "ઝડપી ઉમેરો (દા.ત. chai 20 upi)",
+    addBtn: "ઉમેરો",
     quickLog: "⚡ ઝડપી ઉમેરો",
     todaySpent: "આજનો ખર્ચ",
     safeDay: "સેફ / દિવસ",
     avgDay: "સરેરાશ / દિવસ",
+    filtersBtn: "🔍 ફિલ્ટર્સ",
+    emptyFilter: "આ ફિલ્ટરમાં કોઈ વ્યવહાર મળ્યો નથી.",
     topSpending: "વધુ ખર્ચ",
     recent: "તાજેતરના વ્યવહારો",
     emptyHome: "હજી કોઈ વ્યવહાર નથી. ઉમેરવા માટે ＋ દબાવો.",
+    searchPh: "શોધો...",
+    selectAll: "બધું પસંદ",
+    delBtn: "🗑 કાઢી નાખો",
+    advFilters: "⚙️ વધુ ફિલ્ટર્સ",
     emptyTx: "કોઈ વ્યવહાર મળ્યો નથી.",
+    monthlyBudget: "માસિક બજેટ",
+    filterCats: "કેટેગરી ફિલ્ટર",
     catBudgets: "કેટેગરી બજેટ",
+    addCatBtn: "+ નવી કેટેગરી",
     incCats: "આવકની કેટેગરી",
     savGoals: "બચત ગોલ્સ",
+    newGoalBtn: "+ નવો ગોલ",
+    emptyGoals: "હજી કોઈ બચત ગોલ નથી. ટ્રિપ કે ઇમરજન્સી ફંડ માટે બનાવો!",
+    uToRec: "લેવાના",
+    uToPay: "આપવાના",
+    uNetLbl: "કુલ ઉધાર",
     udharLedger: "ઉધાર અને સ્પ્લિટ ખાતું",
+    addUdharBtn: "+ ઉધાર ઉમેરો",
+    emptyUdhar: "કોઈ બાકી ઉધાર નથી. બધું હિસાબ પૂરો! 🎉",
+    subMonthlyLbl: "માસિક બિલ",
+    subActiveLbl: "ચાલુ બિલ",
+    subDue7Lbl: "7 દિવસમાં",
+    subsHub: "સબ્સ્ક્રિપ્શન અને બિલ",
+    addSubBtn: "+ નવું બિલ / સબ",
+    emptySubs: "કોઈ રિકરિંગ બિલ કે સબ્સ્ક્રિપ્શન નથી.",
+    statSpent: "ખર્ચ",
+    statSaved: "બચત",
     spendByCat: "કેટેગરી મુજબ ખર્ચ",
+    heatmapTitle: "માસિક ખર્ચ હીટમેપ",
+    dailySpendTitle: "દૈનિક ખર્ચ",
     byWallet: "વોલેટ મુજબ ખર્ચ",
     topSpends: "ટોપ ખર્ચ",
     tripTags: "ટ્રિપ અને ઇવેન્ટ #ટેગ્સ",
     last6Mo: "છેલ્લા 6 મહિના",
+    yearSummary: "વાર્ષિક હિસાબ",
+    setCur: "ચલણ ચિહ્ન (Currency)",
+    setLang: "ભાષા (Language)",
+    setAccent: "થીમ કલર (Accent)",
+    setWalletBal: "વોલેટ શરૂઆતનું બેલેન્સ",
+    setBalancesBtn: "બેલેન્સ સેટ",
+    setPin: "4-અંકનો PIN લોક",
+    setAutoLock: "ટેબ બદલતા ઓટો-લોક",
+    setRem: "રાત્રે 9 વાગ્યે રિમાઇન્ડર",
+    setPdfScope: "PDF એક્સપોર્ટ રેન્જ",
+    btnShare: "📤 સમરી શેર",
+    btnExpCsv: "📊 CSV એક્સપોર્ટ",
+    btnImpCsv: "📥 CSV ઇમ્પોર્ટ",
+    btnExpPdf: "⬇ PDF એક્સપોર્ટ",
+    btnBackup: "⬆ બેકઅપ",
+    btnRestore: "⬇ રિસ્ટોર",
+    btnDelAll: "🗑 બધા વ્યવહાર કાઢો",
+    deviceNote: "તમારો ડેટા આ ઉપકરણ પર સુરક્ષિત છે. સમયાંતરે બેકઅપ લો.",
+    receiptLbl: "📎 બિલનો ફોટો",
+    saveBtn: "સેવ કરો",
+    cancelBtn: "રદ કરો",
+    deleteBtn: "કાઢો",
   },
 };
 
@@ -2068,6 +2515,10 @@ function applyLanguage() {
   $d.querySelectorAll("#nav button").forEach((b) => {
     const key = b.dataset.t;
     if (dict.nav[key]) b.innerHTML = `<span>${icons[key]}</span>${dict.nav[key]}`;
+  });
+  $d.querySelectorAll("#planMode button").forEach((b) => {
+    const key = b.dataset.p;
+    if (dict.planTabs?.[key]) b.textContent = dict.planTabs[key];
   });
   const expBtn = $('#xT button[data-t="exp"]');
   const incBtn = $('#xT button[data-t="inc"]');
@@ -2083,12 +2534,20 @@ function applyLanguage() {
     const key = el.dataset.i18n;
     if (dict[key]) el.textContent = dict[key];
   });
+  $d.querySelectorAll("[data-i18n-ph]").forEach((el) => {
+    const key = el.dataset.i18nPh;
+    if (dict[key]) el.placeholder = dict[key];
+  });
 }
 
 function rSet() {
   $("#cur").value = S.cfg.cur;
   if ($("#langSel")) $("#langSel").value = S.cfg.lang || "en";
   if ($("#pdfScope")) $("#pdfScope").value = S.cfg.pdfScope || "all";
+  const curAccent = ACCENTS.some((x) => x.id === S.cfg.accent) ? S.cfg.accent : "indigo";
+  $d.querySelectorAll("#accentPicker .accent-dot").forEach((b) =>
+    b.classList.toggle("on", b.dataset.accent === curAccent),
+  );
   const pinBtn = $("#pinSetupBtn");
   if (pinBtn) {
     const hasPin = Boolean(S.cfg.pinHash);
@@ -2251,6 +2710,7 @@ $d.querySelectorAll("#planMode button").forEach((b) => {
 });
 onElement("#addGoalBtn", "click", () => editGoal(""));
 onElement("#addUdharBtn", "click", () => editUdhar(""));
+onElement("#addSubBtn", "click", () => editX("", "exp", "monthly"));
 
 // Budget filters
 onElement("#budSearch", "input", render);
@@ -2436,6 +2896,107 @@ function compressReceiptImage(file) {
   });
 }
 
+function applyParsedBillToForm(rawText, sourceLabel = "Text") {
+  const parsed = parseMagicInput(rawText);
+  if (!parsed) return false;
+  const filled = [];
+  if (!$("#xA").value.trim() && parsed.amt > 0) {
+    $("#xA").value = String(parsed.amt);
+    filled.push(money(parsed.amt));
+  }
+  if (!$("#xN").value.trim() && parsed.note) {
+    $("#xN").value = parsed.note;
+    filled.push(parsed.note);
+  }
+  if (parsed.type && xt !== parsed.type && parsed.type !== "xfer") {
+    setT(parsed.type);
+  }
+  if (parsed.wallet) setW(parsed.wallet);
+  if (parsed.catId) {
+    xc = parsed.catId;
+    chips();
+  }
+  const st = $("#xScanStatus");
+  if (st) {
+    st.hidden = false;
+    st.textContent = `✨ ${sourceLabel}: Auto-filled ${filled.length ? filled.join(" · ") : cat(xc).name}`;
+  }
+  return true;
+}
+
+async function scanReceiptHints(file, imgEl) {
+  const st = $("#xScanStatus");
+  if ("BarcodeDetector" in window && imgEl) {
+    try {
+      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      const codes = await detector.detect(imgEl);
+      const upi = codes.find((c) => /^upi:\/\/pay/i.test(c.rawValue || ""));
+      if (upi) {
+        const params = new URLSearchParams(upi.rawValue.split("?")[1] || "");
+        const am = parseAmount(params.get("am") || "");
+        const pn = params.get("pn") || "";
+        const tn = params.get("tn") || "";
+        const noteText = [pn, tn].filter(Boolean).join(" - ").trim();
+        if (!$("#xA").value.trim() && Number.isFinite(am)) $("#xA").value = String(am);
+        if (!$("#xN").value.trim() && noteText) $("#xN").value = noteText;
+        setW("upi");
+        const sug = suggestCategoryFromNote(noteText, xt);
+        if (sug) {
+          xc = sug;
+          chips();
+        }
+        if (st) {
+          st.hidden = false;
+          st.textContent = `✨ UPI QR scanned${noteText ? `: ${noteText}` : ""}`;
+        }
+        return;
+      }
+    } catch (e) {}
+  }
+
+  const baseName = String(file?.name || "").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+  const amtMatch = baseName.match(/\b(\d{2,6}(?:\.\d{1,2})?)\b/);
+  const words = baseName.replace(/\b\d+\b/g, "").replace(/\b(receipt|sample|img|image|bill|screenshot|photo)\b/gi, "").trim();
+  const sugCat = suggestCategoryFromNote(baseName, xt);
+  let extracted = [];
+  if (!$("#xA").value.trim() && amtMatch) {
+    $("#xA").value = amtMatch[1];
+    extracted.push(money(Number(amtMatch[1])));
+  }
+  if (!$("#xN").value.trim() && words.length >= 2) {
+    $("#xN").value = words.slice(0, 40);
+    extracted.push(words.slice(0, 40));
+  }
+  if (sugCat) {
+    xc = sugCat;
+    chips();
+  }
+  if (st) {
+    st.hidden = false;
+    st.textContent = extracted.length
+      ? `✨ Filename scan: ${extracted.join(" · ")} · Saved in IndexedDB`
+      : "📎 Receipt compressed & ready (IndexedDB storage)";
+  }
+}
+
+onElement("#xScanPasteBtn", "click", () => {
+  const panel = $("#xPastePanel");
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) $("#xPasteInput")?.focus();
+});
+
+onElement("#xPasteApply", "click", () => {
+  const raw = $("#xPasteInput")?.value.trim();
+  if (!raw) return toast("Paste bill or SMS text first");
+  if (!applyParsedBillToForm(raw, "SMS/Bill Scan")) {
+    toast("Could not detect an amount in that text");
+    return;
+  }
+  $("#xPastePanel").hidden = true;
+  $("#xPasteInput").value = "";
+});
+
 onElement("#xReceiptInput", "change", async (ev) => {
   const file = ev.target.files?.[0];
   ev.target.value = "";
@@ -2443,6 +3004,7 @@ onElement("#xReceiptInput", "change", async (ev) => {
   try {
     draftReceipt = await compressReceiptImage(file);
     renderReceiptPreview();
+    await scanReceiptHints(file, $("#xReceiptPrev"));
   } catch (err) {
     toast(err.message || "Could not attach image");
   }
@@ -2450,6 +3012,7 @@ onElement("#xReceiptInput", "change", async (ev) => {
 
 onElement("#xReceiptClear", "click", () => {
   draftReceipt = "";
+  if ($("#xScanStatus")) $("#xScanStatus").hidden = true;
   renderReceiptPreview();
 });
 
@@ -2457,7 +3020,7 @@ onElement("#xReceiptPrev", "click", () => {
   if (draftReceipt) openReceiptPreview(draftReceipt);
 });
 
-function editX(id, defaultType = "exp") {
+function editX(id, defaultType = "exp", defaultRep = "") {
   const t = id ? S.tx.find((x) => x.id === id) : null;
   if (id && !t) return;
   manualCatPicked = false;
@@ -2469,12 +3032,25 @@ function editX(id, defaultType = "exp") {
     wallet: "upi",
     date: off ? ymd(ms()) : ymd(new Date()),
     note: "",
-    rep: "",
+    rep: defaultRep || "",
+    repPaused: false,
     receipt: "",
+    hasReceipt: false,
   };
   xc = ed.cat;
   draftReceipt = ed.receipt || "";
+  if ($("#xPastePanel")) $("#xPastePanel").hidden = true;
+  if ($("#xScanStatus")) $("#xScanStatus").hidden = true;
   renderReceiptPreview();
+  if (ed.id && ed.hasReceipt && !draftReceipt) {
+    const targetId = ed.id;
+    getReceiptBlob(targetId).then((blob) => {
+      if (blob && ed && ed.id === targetId && $("#dx")?.open) {
+        draftReceipt = blob;
+        renderReceiptPreview();
+      }
+    });
+  }
   setT(ed.type);
   setW(ed.wallet || "upi");
   $("#xWFrom").value = ed.wallet || "card";
@@ -2545,7 +3121,9 @@ $("#dx").addEventListener("close", () => {
         note: $("#xN").value.trim(),
         rep: "",
         nxt: "",
-        receipt: recImg || "",
+        repPaused: false,
+        receipt: "",
+        hasReceipt: Boolean(recImg),
       });
     } else {
       const splitActive = xt === "exp" && $("#xSplitOn").checked;
@@ -2571,7 +3149,9 @@ $("#dx").addEventListener("close", () => {
         date: $("#xD").value,
         note: splitNote,
         rep: $("#xR").value,
-        receipt: recImg || "",
+        repPaused: $("#xR").value ? Boolean(e.repPaused) : false,
+        receipt: "",
+        hasReceipt: Boolean(recImg),
       });
 
       if (splitActive) {
@@ -2608,6 +3188,8 @@ $("#dx").addEventListener("close", () => {
       e.ts = Date.now();
       S.tx.push(e);
     }
+    if (recImg) saveReceiptBlob(e.id, recImg);
+    else deleteReceiptBlob(e.id);
     if (e.type === "exp") clearNoSpendForDate(e.date);
     runRec();
     haptic(10);
@@ -2627,6 +3209,7 @@ $("#dx").addEventListener("close", () => {
     }
   } else if (r === "del") {
     S.tx = S.tx.filter((x) => x !== e);
+    if (e.id) deleteReceiptBlob(e.id);
     haptic(12);
     msg = "Deleted";
   } else return;
@@ -2695,7 +3278,7 @@ $("#dc").addEventListener("close", () => {
 });
 
 /* Theme settings */
-const TH = ["auto", "light", "dark"];
+const TH = ["auto", "light", "dark", "amoled"];
 
 function getTheme() {
   return TH.includes(S.cfg.theme) ? S.cfg.theme : "auto";
@@ -2704,6 +3287,7 @@ function getTheme() {
 function isDarkTheme(selected) {
   return (
     selected === "dark" ||
+    selected === "amoled" ||
     (selected === "auto" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches)
   );
@@ -2712,6 +3296,10 @@ function isDarkTheme(selected) {
 function theme() {
   const selected = getTheme();
   document.documentElement.dataset.theme = selected;
+  const accent = ACCENTS.find((x) => x.id === S.cfg?.accent) || ACCENTS[0];
+  document.documentElement.style.setProperty("--a", accent.a);
+  document.documentElement.style.setProperty("--a2", accent.a2);
+  document.documentElement.style.setProperty("--p", accent.a);
 
   const icon = $("#themeIcon");
   const button = $("#themeToggle");
@@ -2720,12 +3308,13 @@ function theme() {
     auto: "🌓",
     light: "☀️",
     dark: "🌙",
+    amoled: "🖤",
   };
 
   if (icon && button) {
     icon.textContent = icons[selected];
 
-    const label = `Theme: ${selected.charAt(0).toUpperCase()}${selected.slice(1)}`;
+    const label = `Theme: ${selected.toUpperCase() === "AMOLED" ? "AMOLED" : selected.charAt(0).toUpperCase() + selected.slice(1)}`;
 
     button.setAttribute("aria-label", label);
     button.title = `${label} — click to change`;
@@ -2734,7 +3323,12 @@ function theme() {
   const themeColor = document.querySelector('meta[name="theme-color"]');
 
   if (themeColor) {
-    themeColor.content = isDarkTheme(selected) ? "#0b1020" : "#6366f1";
+    themeColor.content =
+      selected === "amoled"
+        ? "#000000"
+        : isDarkTheme(selected)
+          ? "#0b1020"
+          : accent.a;
   }
 }
 
@@ -2751,6 +3345,7 @@ function cycleTheme() {
     auto: "Theme: Auto (follows your device)",
     light: "Theme: Light",
     dark: "Theme: Dark",
+    amoled: "Theme: Pure Black AMOLED 🖤",
   };
 
   toast(messages[S.cfg.theme]);
@@ -3190,6 +3785,7 @@ $("#clrT").onclick = () => {
   if (confirm("Delete ALL transactions? Categories are kept.")) {
     const sn = snap();
     S.tx = [];
+    clearAllReceiptBlobs();
     save();
     render();
     toast("All transactions deleted", sn);
@@ -3476,6 +4072,10 @@ function enterAuthenticatedApp(user) {
 
   const launchParams = new URLSearchParams(location.search);
   const launchTab = launchParams.get("tab");
+  const launchPlan = launchParams.get("plan");
+  if (launchPlan && ["budgets", "goals", "udhar", "subs"].includes(launchPlan)) {
+    planTab = launchPlan;
+  }
   if (launchTab && ["home", "tx", "bud", "rep", "set"].includes(launchTab)) {
     tab = launchTab;
     S.cfg.lastTab = tab;
@@ -3569,10 +4169,12 @@ function sanitizeDocForCloud(key, item, ts) {
       rep: ["", "daily", "weekly", "monthly", "yearly"].includes(item.rep)
         ? item.rep
         : "",
+      repPaused: Boolean(item.repPaused),
       nxt: String(item.nxt || "").slice(0, 16),
       rday: Math.min(31, Math.max(0, Number(item.rday) || 0)),
       prevRep: String(item.prevRep || "").slice(0, 16),
       receipt: String(item.receipt || "").slice(0, 180000),
+      hasReceipt: Boolean(item.hasReceipt || item.receipt),
       updatedAt: ts,
     };
   }
@@ -3611,6 +4213,7 @@ function sanitizeCfgForCloud(cfg) {
   const wo = c.walletOpening || {};
   return {
     theme: String(c.theme || "auto").slice(0, 16),
+    accent: String(c.accent || "indigo").slice(0, 16),
     cur: String(c.cur || "₹").slice(0, 5),
     budget: Math.max(0, Number(c.budget) || 0),
     lastTab: String(c.lastTab || "home").slice(0, 16),
@@ -4445,6 +5048,7 @@ onElement("#txDeleteSel", "click", () => {
   if (!toDelete.size) return;
   const sn = snap();
   S.tx = S.tx.filter((t) => !toDelete.has(t.id));
+  toDelete.forEach((id) => deleteReceiptBlob(id));
   selectedTxIds.clear();
   txSelectMode = false;
   save();
@@ -4540,6 +5144,18 @@ onElement("#langSel", "change", (e) => {
   save();
   render();
   toast("Language updated ✔");
+});
+
+$("#accentPicker")?.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-accent]");
+  if (!btn) return;
+  const pick = ACCENTS.find((x) => x.id === btn.dataset.accent);
+  if (!pick) return;
+  S.cfg.accent = pick.id;
+  save();
+  theme();
+  rSet();
+  toast(`Accent: ${pick.label} ✔`);
 });
 
 onElement("#pdfScope", "change", (e) => {

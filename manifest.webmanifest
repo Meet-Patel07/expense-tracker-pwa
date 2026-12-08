@@ -29,6 +29,13 @@
       "description": "Check spending insights & charts",
       "url": "./index.html?tab=rep",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Subscriptions & Bills",
+      "short_name": "Bills",
+      "description": "Manage recurring bills and subscriptions",
+      "url": "./index.html?tab=bud&plan=subs",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
     }
   ],
   "icons": [

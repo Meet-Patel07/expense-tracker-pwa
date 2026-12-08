@@ -104,8 +104,8 @@
           </div>
           <div id="bal"></div>
           <div class="two">
-            <span>▼ Income<b id="hI"></b></span
-            ><span>▲ Spent<b id="hE"></b></span>
+            <span><i data-i18n="heroIncome" style="font-style:normal">▼ Income</i><b id="hI"></b></span
+            ><span><i data-i18n="heroSpent" style="font-style:normal">▲ Spent</i><b id="hE"></b></span>
           </div>
           <div class="daily-pulse" id="hPulse"></div>
           <div id="hBud"></div>
@@ -117,6 +117,7 @@
             id="magicInput"
             type="text"
             autocomplete="off"
+            data-i18n-ph="magicPh"
             placeholder="Quick add (e.g. chai 20 upi)"
             aria-label="Smart quick transaction entry"
           />
@@ -130,7 +131,7 @@
           >
             🎤
           </button>
-          <button type="submit" class="pri magic-go">Add</button>
+          <button type="submit" class="pri magic-go" data-i18n="addBtn">Add</button>
         </form>
         <div id="magicPreview" class="magic-preview" hidden></div>
 
@@ -160,7 +161,7 @@
             aria-expanded="false"
             aria-controls="hFilterPanel"
           >
-            <span>🔍 Filters</span>
+            <span data-i18n="filtersBtn">🔍 Filters</span>
             <span id="hFilterBadge" class="filter-dot" hidden></span>
           </button>
         </div>
@@ -218,7 +219,7 @@
 
         <ul id="hRec" class="list"></ul>
 
-        <p id="hFilterEmpty" class="empty" hidden>
+        <p id="hFilterEmpty" class="empty" data-i18n="emptyFilter" hidden>
           No transactions match these filters.
         </p>
 
@@ -228,7 +229,7 @@
       </section>
       <section id="t-tx" hidden>
         <div class="fl">
-          <input id="q" type="search" placeholder="Search..." />
+          <input id="q" type="search" data-i18n-ph="searchPh" placeholder="Search..." />
 
           <select id="fT" aria-label="Filter by type">
             <option value="all">All</option>
@@ -245,14 +246,14 @@
         <div id="txBulkBar" class="bulk-bar" hidden>
           <span id="txBulkCount">0 selected</span>
           <div class="bulk-actions">
-            <button id="txSelectAll" type="button">Select all</button>
-            <button id="txDeleteSel" type="button" class="danger">🗑 Delete</button>
+            <button id="txSelectAll" type="button" data-i18n="selectAll">Select all</button>
+            <button id="txDeleteSel" type="button" class="danger" data-i18n="delBtn">🗑 Delete</button>
           </div>
         </div>
 
         <details class="filter-panel filter-details">
           <summary class="filter-summary">
-            <span class="filter-title">⚙️ Advanced filters</span>
+            <span class="filter-title" data-i18n="advFilters">⚙️ Advanced filters</span>
             <span id="txFilterBadge" class="filter-dot" hidden></span>
           </summary>
 
@@ -328,11 +329,12 @@
           <button type="button" data-p="budgets" class="on">🎯 Budgets</button>
           <button type="button" data-p="goals">💎 Goals</button>
           <button type="button" data-p="udhar">🤝 Udhar</button>
+          <button type="button" data-p="subs">🔁 Subs</button>
         </div>
 
         <div id="p-budgets">
           <div class="card">
-            <b>Monthly budget</b
+            <b data-i18n="monthlyBudget">Monthly budget</b
             ><input
               id="oB"
               type="number"
@@ -344,7 +346,7 @@
             <div id="oBar"></div>
           </div>
           <div class="filter-panel">
-            <h3 class="filter-title">Filter categories</h3>
+            <h3 class="filter-title" data-i18n="filterCats">Filter categories</h3>
 
             <div class="filter-grid">
               <input
@@ -377,7 +379,7 @@
           </div>
           <div class="category-section-heading">
             <h3 data-i18n="catBudgets">Category budgets</h3>
-            <button id="addC" type="button" class="pri category-add-btn">
+            <button id="addC" type="button" class="pri category-add-btn" data-i18n="addCatBtn">
               + Add Category
             </button>
           </div>
@@ -390,38 +392,56 @@
           <div class="card plan-summary" id="goalsSummary"></div>
           <div class="category-section-heading">
             <h3 data-i18n="savGoals">Savings Goals</h3>
-            <button id="addGoalBtn" type="button" class="pri category-add-btn">
+            <button id="addGoalBtn" type="button" class="pri category-add-btn" data-i18n="newGoalBtn">
               + New Goal
             </button>
           </div>
           <ul id="goalsList" class="list"></ul>
-          <p id="goalsEmpty" class="empty" hidden>
+          <p id="goalsEmpty" class="empty" data-i18n="emptyGoals" hidden>
             No savings goals yet. Create one for a trip, gadget, or emergency fund!
           </p>
         </div>
 
         <div id="p-udhar" hidden>
           <div class="stats" id="udharStats">
-            <span><b id="uRec" class="pos"></b>To Receive</span>
-            <span><b id="uPay" class="danger-txt"></b>To Pay</span>
-            <span><b id="uNet"></b>Net Udhar</span>
+            <span><b id="uRec" class="pos"></b><i data-i18n="uToRec" style="font-style:normal">To Receive</i></span>
+            <span><b id="uPay" class="danger-txt"></b><i data-i18n="uToPay" style="font-style:normal">To Pay</i></span>
+            <span><b id="uNet"></b><i data-i18n="uNetLbl" style="font-style:normal">Net Udhar</i></span>
           </div>
           <div class="category-section-heading">
             <h3 data-i18n="udharLedger">Udhar & Split Ledger</h3>
-            <button id="addUdharBtn" type="button" class="pri category-add-btn">
+            <button id="addUdharBtn" type="button" class="pri category-add-btn" data-i18n="addUdharBtn">
               + Add Udhar
             </button>
           </div>
           <ul id="udharList" class="list"></ul>
-          <p id="udharEmpty" class="empty" hidden>
+          <p id="udharEmpty" class="empty" data-i18n="emptyUdhar" hidden>
             No pending udhar or splits. All settled! 🎉
+          </p>
+        </div>
+
+        <div id="p-subs" hidden>
+          <div class="stats" id="subsStats">
+            <span><b id="subMonthly"></b><i data-i18n="subMonthlyLbl" style="font-style:normal">Monthly fixed</i></span>
+            <span><b id="subActive"></b><i data-i18n="subActiveLbl" style="font-style:normal">Active bills</i></span>
+            <span><b id="subDue7"></b><i data-i18n="subDue7Lbl" style="font-style:normal">Due in 7d</i></span>
+          </div>
+          <div class="category-section-heading">
+            <h3 data-i18n="subsHub">Subscriptions & Bills</h3>
+            <button id="addSubBtn" type="button" class="pri category-add-btn" data-i18n="addSubBtn">
+              + Add Bill / Sub
+            </button>
+          </div>
+          <ul id="subsList" class="list"></ul>
+          <p id="subsEmpty" class="empty" data-i18n="emptySubs" hidden>
+            No recurring bills or subscriptions yet. Add Rent, WiFi, Netflix, or SIPs!
           </p>
         </div>
       </section>
       <section id="t-rep" hidden>
         <div class="stats">
-          <span><b id="pS"></b>Spent</span><span><b id="pA"></b>Avg / day</span
-          ><span><b id="pV"></b>Saved</span>
+          <span><b id="pS"></b><i data-i18n="statSpent" style="font-style:normal">Spent</i></span><span><b id="pA"></b><i data-i18n="avgDay" style="font-style:normal">Avg / day</i></span
+          ><span><b id="pV"></b><i data-i18n="statSaved" style="font-style:normal">Saved</i></span>
         </div>
         <div class="card health-card" id="repHealth" hidden></div>
         <h3 data-i18n="spendByCat">Spending by category</h3>
@@ -442,7 +462,7 @@
           <div id="dnL"></div>
           <div id="catInspector" class="inspector-card" hidden></div>
         </div>
-        <h3>Monthly spend heatmap</h3>
+        <h3 data-i18n="heatmapTitle">Monthly spend heatmap</h3>
         <div class="card" id="heatmapCard">
           <div id="heatmap" class="heatmap-grid"></div>
           <div class="lg">
@@ -450,7 +470,7 @@
           </div>
           <div id="heatmapInspector" class="inspector-card" hidden></div>
         </div>
-        <h3>Daily spending</h3>
+        <h3 data-i18n="dailySpendTitle">Daily spending</h3>
         <div class="card">
           <div class="chart-wrap">
             <div id="paceLine" class="pace-line" hidden>
@@ -474,6 +494,8 @@
           <div id="trend"></div>
           <div class="lg"><span>🟢 Income</span><span>🟣 Spent</span></div>
         </div>
+        <h3><span data-i18n="yearSummary">Yearly overview</span> (<span id="repYearNum"></span>)</h3>
+        <div class="card year-card" id="repYear"></div>
       </section>
       <section id="t-set" hidden>
         <div class="card account-card" id="accountCard">
@@ -512,10 +534,10 @@
 
         <div class="card" style="margin-top: 12px">
           <div class="set">
-            <span>Currency symbol</span><input id="cur" maxlength="3" />
+            <span data-i18n="setCur">Currency symbol</span><input id="cur" maxlength="3" />
           </div>
           <div class="set">
-            <span>Language</span>
+            <span data-i18n="setLang">Language</span>
             <select id="langSel">
               <option value="en">English</option>
               <option value="hinglish">Hinglish</option>
@@ -523,40 +545,50 @@
             </select>
           </div>
           <div class="set">
-            <span>Wallet opening balances</span>
-            <button id="openWalletBalBtn" type="button" class="toggle-pill">Set Balances</button>
+            <span data-i18n="setAccent">Theme accent color</span>
+            <div class="accent-row" id="accentPicker" role="group" aria-label="Choose accent color">
+              <button type="button" class="accent-dot" data-accent="indigo" style="background:#6366f1" aria-label="Indigo"></button>
+              <button type="button" class="accent-dot" data-accent="emerald" style="background:#10b981" aria-label="Emerald"></button>
+              <button type="button" class="accent-dot" data-accent="rose" style="background:#ec4899" aria-label="Rose"></button>
+              <button type="button" class="accent-dot" data-accent="amber" style="background:#f59e0b" aria-label="Amber"></button>
+              <button type="button" class="accent-dot" data-accent="cyan" style="background:#06b6d4" aria-label="Cyan"></button>
+            </div>
           </div>
           <div class="set">
-            <span>App 4-digit PIN lock</span>
+            <span data-i18n="setWalletBal">Wallet opening balances</span>
+            <button id="openWalletBalBtn" type="button" class="toggle-pill" data-i18n="setBalancesBtn">Set Balances</button>
+          </div>
+          <div class="set">
+            <span data-i18n="setPin">App 4-digit PIN lock</span>
             <button id="pinSetupBtn" type="button" class="toggle-pill">Set PIN</button>
           </div>
           <div class="set" id="autoLockRow">
-            <span>Auto-lock on tab return</span>
+            <span data-i18n="setAutoLock">Auto-lock on tab return</span>
             <button id="autoLockToggle" type="button" class="toggle-pill">Off</button>
           </div>
           <div class="set">
-            <span>Daily 9 PM check-in reminder</span>
+            <span data-i18n="setRem">Daily 9 PM check-in reminder</span>
             <button id="remToggle" type="button" class="toggle-pill">Off</button>
           </div>
           <div class="set">
-            <span>PDF export scope</span>
+            <span data-i18n="setPdfScope">PDF export scope</span>
             <select id="pdfScope">
               <option value="all">All Time</option>
               <option value="month">Selected Month</option>
             </select>
           </div>
           <div class="btns">
-            <button id="xShare" type="button">📤 Share Summary</button
-            ><button id="xCsv" type="button">📊 Export CSV</button
-            ><button id="iCsv" type="button">📥 Import CSV</button
-            ><button id="xPdf" type="button">⬇ Export PDF</button
-            ><button id="xBk">⬆ Backup</button
-            ><button id="iBk">⬇ Restore</button
-            ><button id="clrT" class="danger">🗑 Delete all transactions</button
+            <button id="xShare" type="button" data-i18n="btnShare">📤 Share Summary</button
+            ><button id="xCsv" type="button" data-i18n="btnExpCsv">📊 Export CSV</button
+            ><button id="iCsv" type="button" data-i18n="btnImpCsv">📥 Import CSV</button
+            ><button id="xPdf" type="button" data-i18n="btnExpPdf">⬇ Export PDF</button
+            ><button id="xBk" data-i18n="btnBackup">⬆ Backup</button
+            ><button id="iBk" data-i18n="btnRestore">⬇ Restore</button
+            ><button id="clrT" class="danger" data-i18n="btnDelAll">🗑 Delete all transactions</button
             ><input id="file" type="file" accept=".json" hidden
             /><input id="csvFile" type="file" accept=".csv,text/csv" hidden />
           </div>
-          <p class="sub">
+          <p class="sub" data-i18n="deviceNote">
             All data is stored only on this device. Export a backup now and
             then.
           </p>
@@ -662,12 +694,20 @@
         </div>
         <div class="receipt-box" id="xReceiptBox">
           <div class="receipt-head">
-            <span>📎 Receipt photo</span>
-            <label class="receipt-pick">
-              <input id="xReceiptInput" type="file" accept="image/*" hidden />
-              <span id="xReceiptBtnText">Attach image</span>
-            </label>
+            <span data-i18n="receiptLbl">📎 Receipt photo</span>
+            <div class="receipt-btns">
+              <button id="xScanPasteBtn" type="button" class="receipt-pick">✨ Scan SMS / Bill</button>
+              <label class="receipt-pick">
+                <input id="xReceiptInput" type="file" accept="image/*" hidden />
+                <span id="xReceiptBtnText">Attach image</span>
+              </label>
+            </div>
           </div>
+          <div id="xPastePanel" class="paste-panel" hidden>
+            <textarea id="xPasteInput" rows="2" placeholder="Paste UPI/Bank SMS or bill text (e.g. Paid Rs. 240 to Swiggy via UPI)"></textarea>
+            <button id="xPasteApply" type="button" class="pri">Auto-Fill Fields</button>
+          </div>
+          <p id="xScanStatus" class="m2 scan-status" hidden></p>
           <div id="xReceiptPrevWrap" class="receipt-prev-wrap" hidden>
             <img id="xReceiptPrev" alt="Receipt preview" />
             <button id="xReceiptClear" type="button" class="danger-link">✕ Remove</button>
@@ -675,9 +715,9 @@
         </div>
         <p class="err" id="xE"></p>
         <div class="acts">
-          <button value="save" class="pri">Save</button
-          ><button value="cancel" formnovalidate>Cancel</button
-          ><button value="del" id="xDel" formnovalidate class="danger">
+          <button value="save" class="pri" data-i18n="saveBtn">Save</button
+          ><button value="cancel" formnovalidate data-i18n="cancelBtn">Cancel</button
+          ><button value="del" id="xDel" formnovalidate class="danger" data-i18n="deleteBtn">
             Delete
           </button>
         </div>

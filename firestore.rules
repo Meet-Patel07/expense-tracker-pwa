@@ -14,6 +14,7 @@ service cloud.firestore {
     //   - updatedAt: number (required, >= 0) - epoch ms timestamp of last sync
     //   - cfg: map (required) - user preferences & settings:
     //       - theme: string (optional, <= 16 chars)
+    //       - accent: string (optional, <= 16 chars)
     //       - cur: string (optional, <= 5 chars)
     //       - budget: number (optional, >= 0)
     //       - lastTab: string (optional, <= 16 chars)
@@ -56,10 +57,12 @@ service cloud.firestore {
     //   - toWallet: string (optional, in ['', 'upi', 'cash', 'card'])
     //   - note: string (optional, <= 300 chars)
     //   - rep: string (optional, in ['', 'daily', 'weekly', 'monthly', 'yearly'])
+    //   - repPaused: bool (optional)
     //   - nxt: string (optional, <= 16 chars)
     //   - rday: number (optional, >= 0 && <= 31)
     //   - prevRep: string (optional, <= 16 chars)
     //   - receipt: string (optional, <= 180000 chars)
+    //   - hasReceipt: bool (optional)
     //   - updatedAt: number (optional, >= 0)
     //
     // Subcollection: users/{userId}/goals
@@ -171,11 +174,12 @@ service cloud.firestore {
     function isValidCfg(cfg) {
       return cfg is map &&
         cfg.keys().hasOnly([
-          'theme', 'cur', 'budget', 'lastTab', 'noSpendDays',
+          'theme', 'accent', 'cur', 'budget', 'lastTab', 'noSpendDays',
           'privacy', 'reminder9pm', 'presets', 'walletOpening',
           'pinHash', 'lang', 'pdfScope', 'autoLock'
         ]) &&
         isValidOptionalString(cfg, 'theme', 0, 16) &&
+        isValidOptionalString(cfg, 'accent', 0, 16) &&
         isValidOptionalString(cfg, 'cur', 0, 5) &&
         isValidOptionalNonNegNumber(cfg, 'budget') &&
         isValidOptionalString(cfg, 'lastTab', 0, 16) &&
@@ -236,8 +240,8 @@ service cloud.firestore {
     function isValidTransaction(data, txId) {
       return hasOnlyAllowedFields([
           'id', 'type', 'amt', 'date', 'wallet',
-          'ts', 'cat', 'toWallet', 'note', 'rep', 'nxt', 'rday', 'prevRep',
-          'receipt', 'updatedAt'
+          'ts', 'cat', 'toWallet', 'note', 'rep', 'repPaused', 'nxt', 'rday', 'prevRep',
+          'receipt', 'hasReceipt', 'updatedAt'
         ]) &&
         hasRequiredFields(['id', 'type', 'amt', 'date', 'wallet']) &&
         validStringLength(data.id, 1, 128) &&
@@ -251,10 +255,12 @@ service cloud.firestore {
         (!('toWallet' in data) || (data.toWallet is string && data.toWallet in ['', 'upi', 'cash', 'card'])) &&
         isValidOptionalString(data, 'note', 0, 300) &&
         (!('rep' in data) || (data.rep is string && data.rep in ['', 'daily', 'weekly', 'monthly', 'yearly'])) &&
+        (!('repPaused' in data) || data.repPaused is bool) &&
         isValidOptionalString(data, 'nxt', 0, 16) &&
         (!('rday' in data) || (data.rday is number && data.rday >= 0 && data.rday <= 31)) &&
         isValidOptionalString(data, 'prevRep', 0, 16) &&
         isValidOptionalString(data, 'receipt', 0, 180000) &&
+        (!('hasReceipt' in data) || data.hasReceipt is bool) &&
         isValidOptionalNonNegNumber(data, 'updatedAt');
     }
 

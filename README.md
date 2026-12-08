@@ -19,18 +19,18 @@ Live Demo: https://lifeexpense-tracker.netlify.app/
 - **1-Line Magic Quick Bar & Voice Input:** Type `"swiggy 240 upi"`, `"chai 20 cash"`, or paste a **Bank/UPI SMS** (`"Paid Rs. 240.00 to Swiggy via UPI"`) to auto-extract amount, category, wallet, and note.
 - **Custom Quick-Log Shortcuts:** 1-tap daily presets (`☕ Chai`, `🛺 Auto`, `🍽️ Lunch`, `🛒 Groceries`, `↻ Repeat Last`) + customizable shortcuts (`⚙️ Edit`) with anti-double-tap guard.
 - **Daily Pulse & Streaks:** Live `Today's Spend`, `Safe / day` allowance, `🔥 Daily Streak`, `No-Spend Day` toggle, and smart month-over-month insights.
-- **Fast Entry Modal:** Auto-focused amount with `+20/+50/+100/+500` chips, inline math (`120+45`), smart note auto-category, **🍕 Split Bill with Friends** (auto-logs your share + Udhar), and **📎 Compressed Receipt Photo** attachment + lightbox viewer.
+- **Fast Entry Modal:** Auto-focused amount with `+20/+50/+100/+500` chips, inline math (`120+45`), smart note auto-category, **🍕 Split Bill with Friends**, **✨ SMS/Bill Auto-Scan & UPI QR Reader**, and **📎 IndexedDB Receipt Photo Storage** + lightbox viewer.
 
 ### 💼 Wallets, Plan & Interactive Reports
 - **Wallets (`📱 UPI`, `💵 Cash`, `💳 Card`):** Opening balances, wallet-to-wallet `⇄ Transfers`, and wallet filters.
-- **Plan Tab (`🎯 Budgets` · `💎 Goals` · `🤝 Udhar`):** Monthly & per-category budgets, Savings Goals with 1-tap deposits, and Udhar/Split ledger with **📲 WhatsApp Remind**, **Wallet-Linked Settlement**, and clean Reopen/Undo.
-- **Interactive Reports:** **💯 Financial Health Score (0–100)** with **End-of-Month Spend Forecast**, Spend Heatmap Calendar, Daily Spending chart with **Daily Budget Pace Line**, tap-to-inspect category & day breakdowns, **🏷️ Trip & Event `#tags`**, Wallet Split, and Top Spends.
+- **Plan Tab (`🎯 Budgets` · `💎 Goals` · `🤝 Udhar` · `🔁 Subs`):** Monthly & per-category budgets, Savings Goals with 1-tap deposits, Udhar/Split ledger (**📲 WhatsApp Remind** + Wallet-Linked Settlement), and **🔁 Subscriptions & Bills Hub** (monthly fixed total, Pay Now, Pause/Resume).
+- **Interactive Reports:** **💯 Financial Health Score (0–100)** with **End-of-Month Spend Forecast**, **📈 Month-over-Month (MoM) % Diff**, **📅 Yearly Overview**, Spend Heatmap Calendar, Daily Spending chart with **Daily Budget Pace Line**, tap-to-inspect breakdowns, and **🏷️ Trip & Event `#tags`**.
 - **Activity Power Tools:** Swipe left to delete / swipe right to repeat today, multi-select bulk delete, clickable `#tag` pills & filter banner, collapsible advanced filters.
 
-### 🔒 Cloud Sync, Privacy & Imports/Exports
+### 🔒 Cloud Sync, Themes, Privacy & Imports/Exports
 - **Optional Google Sign-In & Firestore Sync:** Start instantly offline as Guest or sign in with Google (`auth-config.js`) for cross-device Firestore sync.
-- **Privacy & Security:** Header **👁️ Privacy Blur**, optional **4-Digit App PIN Lock** with **Auto-Lock on Tab Return**, and full **English / Hinglish / ગુજરાતી** localization.
-- **Imports, Exports & Offline PWA:** Smart **📥 CSV Import** (with preview for app exports & bank CSVs), statement-grade **PDF Export** (All Time or Selected Month), **CSV Export**, JSON Backup/Restore, WhatsApp-ready Summary Share, and Network-First Service Worker (`sw.js`).
+- **Themes, Privacy & Full i18n:** **🌓 Auto / ☀️ Light / 🌙 Dark / 🖤 Pure Black AMOLED** modes + **5 Accent Colors**, header **👁️ Privacy Blur**, optional **4-Digit App PIN Lock** with **Auto-Lock**, and 100% **English / Hinglish / ગુજરાતી** localization.
+- **Imports, Exports & Offline PWA:** **PWA Home Screen Shortcuts**, Smart **📥 CSV Import**, statement-grade **PDF Export**, **CSV Export**, JSON Backup/Restore, WhatsApp Summary Share, and Network-First Service Worker (`sw.js`).
 
 ---
 

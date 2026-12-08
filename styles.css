@@ -18,6 +18,15 @@
   --sh: 0 4px 20px rgba(0, 0, 0, 0.4);
   --nav: rgba(21, 28, 51, 0.88);
 }
+:root[data-theme="amoled"] {
+  --bg: #000000;
+  --fg: #f8fafc;
+  --card: #0b0d14;
+  --line: #1e293b;
+  --mut: #94a3b8;
+  --sh: 0 4px 24px rgba(0, 0, 0, 0.75);
+  --nav: rgba(0, 0, 0, 0.92);
+}
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] {
     --bg: #0b1020;
@@ -2557,4 +2566,140 @@ body.privacy-on .plan-summary b {
 .check-row input[type="checkbox"] {
   width: auto;
   margin: 0;
+}
+
+/* Phase 6: Accent Picker, MoM Delta, Yearly Overview, Subs Hub & Scan Panel */
+.accent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.accent-dot {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.accent-dot.on {
+  transform: scale(1.15);
+  border-color: var(--fg);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.mom-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-left: 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.mom-pill.up {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+}
+
+.mom-pill.down {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+.year-card {
+  display: grid;
+  gap: 10px;
+}
+
+.year-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sub-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.sub-card.paused {
+  opacity: 0.68;
+}
+
+.sub-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sub-top .b {
+  flex: 1;
+  min-width: 0;
+}
+
+.sub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sub-actions button {
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.sub-actions button.pri {
+  background: var(--a);
+  color: #fff;
+  border-color: var(--a);
+}
+
+.receipt-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.paste-panel {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.paste-panel textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.scan-status {
+  margin: 6px 0 0;
+  color: var(--a);
+  font-size: 0.78rem;
 }
